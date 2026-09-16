@@ -7,6 +7,9 @@ export default function HomeScreen() {
       <Text style={styles.subtitle}>
         Your home, organized in one place.
       </Text>
+      <Text style={styles.subtitle}>
+              Push from Kate.
+      </Text>
     </View>
   );
 }
