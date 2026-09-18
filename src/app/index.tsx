@@ -21,7 +21,7 @@ export default function HomeScreen() {
 
         <Link href="/groceries" asChild>
           <Pressable style={styles.item}>
-            <Text>🛒 Grocery List</Text>
+            <Text>🛒 Chores List</Text>
           </Pressable>
         </Link>
 
