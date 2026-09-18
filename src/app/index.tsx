@@ -8,6 +8,7 @@ export default function HomeScreen() {
 
       <Text style={styles.subtitle}>
         Your shared roommate space
+        Mariah push check
       </Text>
 
       <View style={styles.card}>
