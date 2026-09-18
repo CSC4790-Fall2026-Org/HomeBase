@@ -1,4 +1,5 @@
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, View, Pressable } from "react-native";
+import { Link } from "expo-router";
 
 export default function HomeScreen() {
   return (
@@ -11,9 +12,24 @@ export default function HomeScreen() {
 
       <View style={styles.card}>
         <Text style={styles.cardTitle}>Coming Soon</Text>
-        <Text>🗓️ Shared Calendar</Text>
-        <Text>🛒 Grocery List</Text>
-        <Text>📝 Shared Notes</Text>
+
+        <Link href="/calendar" asChild>
+          <Pressable style={styles.item}>
+            <Text>🗓️ Shared Calendar</Text>
+          </Pressable>
+        </Link>
+
+        <Link href="/groceries" asChild>
+          <Pressable style={styles.item}>
+            <Text>🛒 Grocery List</Text>
+          </Pressable>
+        </Link>
+
+        <Link href="/notes" asChild>
+          <Pressable style={styles.item}>
+            <Text>📝 Shared Notes</Text>
+          </Pressable>
+        </Link>
       </View>
     </View>
   );
@@ -49,5 +65,9 @@ const styles = StyleSheet.create({
     fontSize: 20,
     fontWeight: "bold",
     marginBottom: 5,
+  },
+
+  item: {
+    paddingVertical: 8,
   },
 });
