@@ -10,7 +10,7 @@ export default function HomeScreen() {
   return (
     <View style={styles.container}>
       <Text style={styles.title}>HomeBase 🏠</Text>
-      <Text style={styles.subtitle}>Your shared roommate space</Text>
+      <Text style={styles.subtitle}>Your shared roommate space MARIAH CHECK</Text>
 
       {!loading && (
         user ? (
