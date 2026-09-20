@@ -1,18 +1,38 @@
 import { router } from "expo-router";
-import { createUserWithEmailAndPassword } from "firebase/auth";
+import { createUserWithEmailAndPassword, updateProfile } from "firebase/auth";
+import { doc, setDoc } from "firebase/firestore";
 import { useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
-import { auth } from "../../services/firebase";
+import { auth, db } from "../../services/firebase";
 
 export default function SignUp() {
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
 
   const handleSignUp = async () => {
     setError("");
+    if (!firstName.trim() || !lastName.trim()) {
+      setError("Please enter your first and last name.");
+      return;
+    }
     try {
-      await createUserWithEmailAndPassword(auth, email, password);
+      const result = await createUserWithEmailAndPassword(auth, email, password);
+      const user = result.user;
+
+      await updateProfile(user, {
+        displayName: `${firstName.trim()} ${lastName.trim()}`,
+      });
+
+      await setDoc(doc(db, "users", user.uid), {
+        firstName: firstName.trim(),
+        lastName: lastName.trim(),
+        email: user.email,
+        createdAt: new Date().toISOString(),
+      });
+
       router.replace("/");
     } catch (e) {
       setError(e.message);
@@ -22,6 +42,18 @@ export default function SignUp() {
   return (
     <View style={styles.container}>
       <Text style={styles.title}>Create Account</Text>
+      <TextInput
+        style={styles.input}
+        placeholder="First Name"
+        value={firstName}
+        onChangeText={setFirstName}
+      />
+      <TextInput
+        style={styles.input}
+        placeholder="Last Name"
+        value={lastName}
+        onChangeText={setLastName}
+      />
       <TextInput
         style={styles.input}
         placeholder="Email"
