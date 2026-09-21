@@ -27,11 +27,6 @@ export default function TabsLayout() {
         name="explore"
         options={{ title: "Explore" }}
       />
-
-      <Tabs.Screen
-        name="house"
-        options={{ title: "House" }}
-      />
     </Tabs>
   );
 }

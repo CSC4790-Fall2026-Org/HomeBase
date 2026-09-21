@@ -16,7 +16,7 @@ export default function SignIn() {
       await signInWithEmailAndPassword(auth, email, password);
 
       // Login successful → go directly to Home
-      router.replace("/home");
+      router.replace("/");
     } catch (e) {
       setError(e.message);
     }

@@ -21,6 +21,7 @@ export default function SignUp() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
 
   const handleSignUp = async () => {
     setError("");
@@ -35,7 +36,14 @@ export default function SignUp() {
       return;
     }
 
+    if (password.length < 6) {
+      setError("Password must be at least 6 characters.");
+      return;
+    }
+
     try {
+      setLoading(true);
+
       const result = await createUserWithEmailAndPassword(
         auth,
         email.trim(),
@@ -56,14 +64,16 @@ export default function SignUp() {
         createdAt: new Date().toISOString(),
       });
 
-      // New users don't have a house yet.
-      router.replace("/house");
+      // The user is signed in, but does not have a house yet.
+      router.replace("/");
     } catch (e) {
       setError(
         e instanceof Error
           ? e.message
           : "Something went wrong creating your account."
       );
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -107,15 +117,16 @@ export default function SignUp() {
       {error ? <Text style={styles.error}>{error}</Text> : null}
 
       <Pressable
-        style={styles.button}
+        style={[styles.button, loading && styles.buttonDisabled]}
         onPress={handleSignUp}
+        disabled={loading}
       >
-        <Text style={styles.buttonText}>Sign Up</Text>
+        <Text style={styles.buttonText}>
+          {loading ? "Creating Account..." : "Sign Up"}
+        </Text>
       </Pressable>
 
-      <Pressable
-        onPress={() => router.push("/sign-in")}
-      >
+      <Pressable onPress={() => router.push("/sign-in")}>
         <Text style={styles.link}>
           Already have an account? Sign in
         </Text>
@@ -151,6 +162,10 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     alignItems: "center",
     marginTop: 8,
+  },
+
+  buttonDisabled: {
+    opacity: 0.5,
   },
 
   buttonText: {
