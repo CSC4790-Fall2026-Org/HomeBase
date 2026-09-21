@@ -11,9 +11,12 @@ export default function SignIn() {
 
   const handleSignIn = async () => {
     setError("");
+
     try {
       await signInWithEmailAndPassword(auth, email, password);
-      router.replace("/");
+
+      // Login successful → go directly to Home
+      router.replace("/home");
     } catch (e) {
       setError(e.message);
     }
@@ -22,6 +25,7 @@ export default function SignIn() {
   return (
     <View style={styles.container}>
       <Text style={styles.title}>Welcome Back</Text>
+
       <TextInput
         style={styles.input}
         placeholder="Email"
@@ -30,6 +34,7 @@ export default function SignIn() {
         autoCapitalize="none"
         keyboardType="email-address"
       />
+
       <TextInput
         style={styles.input}
         placeholder="Password"
@@ -37,10 +42,13 @@ export default function SignIn() {
         onChangeText={setPassword}
         secureTextEntry
       />
+
       {error ? <Text style={styles.error}>{error}</Text> : null}
+
       <Pressable style={styles.button} onPress={handleSignIn}>
         <Text style={styles.buttonText}>Sign In</Text>
       </Pressable>
+
       <Pressable onPress={() => router.push("/sign-up")}>
         <Text style={styles.link}>Need an account? Sign up</Text>
       </Pressable>
@@ -49,8 +57,18 @@ export default function SignIn() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, justifyContent: "center", padding: 24 },
-  title: { fontSize: 28, fontWeight: "bold", marginBottom: 24 },
+  container: {
+    flex: 1,
+    justifyContent: "center",
+    padding: 24,
+  },
+
+  title: {
+    fontSize: 28,
+    fontWeight: "bold",
+    marginBottom: 24,
+  },
+
   input: {
     borderWidth: 1,
     borderColor: "#ddd",
@@ -58,6 +76,7 @@ const styles = StyleSheet.create({
     padding: 12,
     marginBottom: 12,
   },
+
   button: {
     backgroundColor: "#000",
     padding: 14,
@@ -65,7 +84,20 @@ const styles = StyleSheet.create({
     alignItems: "center",
     marginTop: 8,
   },
-  buttonText: { color: "#fff", fontWeight: "bold" },
-  link: { marginTop: 16, textAlign: "center", color: "#555" },
-  error: { color: "red", marginBottom: 12 },
+
+  buttonText: {
+    color: "#fff",
+    fontWeight: "bold",
+  },
+
+  link: {
+    marginTop: 16,
+    textAlign: "center",
+    color: "#555",
+  },
+
+  error: {
+    color: "red",
+    marginBottom: 12,
+  },
 });
