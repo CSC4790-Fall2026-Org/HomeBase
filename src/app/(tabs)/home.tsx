@@ -321,6 +321,23 @@ export default function HomeScreen() {
             </Text>
           </Pressable>
 
+          <Pressable
+            style={styles.actionCard}
+            onPress={() => router.push("/groupchat")}
+          >
+            <Text style={styles.actionEmoji}>
+              💬
+            </Text>
+
+            <Text style={styles.actionTitle}>
+              Group Chat
+            </Text>
+
+            <Text style={styles.actionSubtitle}>
+              Chat with your housemates
+            </Text>
+          </Pressable>
+
         </View>
       </View>
     </ScrollView>
