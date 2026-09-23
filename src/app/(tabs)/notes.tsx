@@ -1,566 +1,560 @@
-import React, { useState } from "react";
 import {
-    SafeAreaView,
-    View,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    FlatList,
-    StyleSheet,
-    StatusBar,
-    Alert,
+  addDoc,
+  collection,
+  deleteDoc,
+  doc,
+  onSnapshot,
+  orderBy,
+  query,
+  serverTimestamp,
+  updateDoc,
+} from "firebase/firestore";
+import { useEffect, useState } from "react";
+import {
+  ActivityIndicator,
+  Alert,
+  FlatList,
+  Modal,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
 } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
-import { router } from "expo-router";
+
+import { useAuth } from "@/context/AuthContext";
+import { db } from "@/services/firebase";
 
 type Note = {
-    id: string;
-    title: string;
-    content: string;
-    section: string;
+  id: string;
+  title: string;
+  content: string;
+  createdBy: string;
+  createdAt?: any;
 };
 
-type Section = string;
-
 export default function NotesScreen() {
-    // Sections can eventually come from Firebase
-    const [sections, setSections] = useState<Section[]>([
-        "General",
-        "Apartment",
-        "School",
-    ]);
+  const { user } = useAuth();
 
-    const [activeSection, setActiveSection] = useState<Section>("General");
+  const [notes, setNotes] = useState<Note[]>([]);
+  const [houseId, setHouseId] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
 
-    const [notes, setNotes] = useState<Note[]>([]);
+  const [modalVisible, setModalVisible] = useState(false);
+  const [editingNote, setEditingNote] = useState<Note | null>(null);
 
-    const [newTitle, setNewTitle] = useState("");
-    const [newContent, setNewContent] = useState("");
+  const [title, setTitle] = useState("");
+  const [content, setContent] = useState("");
+  const [saving, setSaving] = useState(false);
 
-    // Add a new note
-    const addNote = () => {
-        if (newTitle.trim() === "" && newContent.trim() === "") return;
+  // Get the user's house
+  useEffect(() => {
+    if (!user) {
+      setLoading(false);
+      return;
+    }
 
-        const note: Note = {
-            id: Date.now().toString(),
-            title: newTitle.trim() || "Untitled Note",
-            content: newContent.trim(),
-            section: activeSection,
-        };
+    const unsubscribe = onSnapshot(
+      doc(db, "users", user.uid),
+      (snapshot) => {
+        const data = snapshot.data();
+        setHouseId(data?.houseId || null);
+      },
+      (error) => {
+        console.error("USER LISTENER ERROR:", error);
+        setLoading(false);
+      }
+    );
 
-        setNotes([...notes, note]);
-        setNewTitle("");
-        setNewContent("");
-    };
+    return unsubscribe;
+  }, [user]);
 
-    // Delete a note
-    const deleteNote = (id: string) => {
-        setNotes(notes.filter((note) => note.id !== id));
-    };
+  // Listen to shared notes
+  useEffect(() => {
+    if (!houseId) {
+      setNotes([]);
+      setLoading(false);
+      return;
+    }
 
-    // Add a new section
-    const addSection = () => {
-        Alert.prompt(
-            "New Section",
-            "Enter a name for your new section:",
-            (sectionName) => {
-                if (!sectionName || sectionName.trim() === "") return;
+    const notesQuery = query(
+      collection(db, "houses", houseId, "notes"),
+      orderBy("createdAt", "desc")
+    );
 
-                const trimmedName = sectionName.trim();
+    const unsubscribe = onSnapshot(
+      notesQuery,
+      (snapshot) => {
+        const noteList: Note[] = snapshot.docs.map((noteDoc) => ({
+          id: noteDoc.id,
+          ...(noteDoc.data() as Omit<Note, "id">),
+        }));
 
-                if (sections.includes(trimmedName)) {
-                    Alert.alert(
-                        "Section already exists",
-                        "Please choose a different section name."
-                    );
-                    return;
-                }
+        setNotes(noteList);
+        setLoading(false);
+      },
+      (error) => {
+        console.error("NOTES LISTENER ERROR:", error);
+        setLoading(false);
+      }
+    );
 
-                setSections([...sections, trimmedName]);
-                setActiveSection(trimmedName);
-            }
+    return unsubscribe;
+  }, [houseId]);
+
+  const openNewNote = () => {
+    setEditingNote(null);
+    setTitle("");
+    setContent("");
+    setModalVisible(true);
+  };
+
+  const openEditNote = (note: Note) => {
+    setEditingNote(note);
+    setTitle(note.title);
+    setContent(note.content);
+    setModalVisible(true);
+  };
+
+  const saveNote = async () => {
+    if (!houseId || !user) return;
+
+    if (!title.trim() && !content.trim()) {
+      Alert.alert("Empty note", "Please add a title or some text.");
+      return;
+    }
+
+    try {
+      setSaving(true);
+
+      if (editingNote) {
+        await updateDoc(
+          doc(db, "houses", houseId, "notes", editingNote.id),
+          {
+            title: title.trim() || "Untitled",
+            content: content.trim(),
+          }
         );
-    };
+      } else {
+        await addDoc(collection(db, "houses", houseId, "notes"), {
+          title: title.trim() || "Untitled",
+          content: content.trim(),
+          createdBy: user.uid,
+          createdAt: serverTimestamp(),
+        });
+      }
 
-    // Only show notes from the selected section
-    const sectionNotes = notes.filter(
-        (note) => note.section === activeSection
+      setModalVisible(false);
+      setTitle("");
+      setContent("");
+      setEditingNote(null);
+    } catch (error: any) {
+      console.error("SAVE NOTE ERROR:", error);
+
+      Alert.alert(
+        "Couldn't save note",
+        error?.message || "Something went wrong."
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const deleteNote = (note: Note) => {
+    if (!houseId) return;
+
+    Alert.alert(
+      "Delete note?",
+      `Are you sure you want to delete "${note.title}"?`,
+      [
+        {
+          text: "Cancel",
+          style: "cancel",
+        },
+        {
+          text: "Delete",
+          style: "destructive",
+          onPress: async () => {
+            try {
+              await deleteDoc(
+                doc(db, "houses", houseId, "notes", note.id)
+              );
+            } catch (error: any) {
+              console.error("DELETE NOTE ERROR:", error);
+
+              Alert.alert(
+                "Couldn't delete note",
+                error?.message || "Something went wrong."
+              );
+            }
+          },
+        },
+      ]
     );
+  };
 
+  if (loading) {
     return (
-        <SafeAreaView style={styles.safeArea}>
-            <StatusBar barStyle="dark-content" />
-
-            <View style={styles.container}>
-
-                {/* HEADER */}
-                <View style={styles.header}>
-                    <View style={styles.headerLeft}>
-                        <TouchableOpacity
-                            style={styles.backButton}
-                            onPress={() => router.back()}
-                        >
-                            <Ionicons
-                                name="chevron-back"
-                                size={25}
-                                color="#214F86"
-                            />
-                        </TouchableOpacity>
-
-                        <Text style={styles.title}>Shared Notes</Text>
-                    </View>
-
-                    <TouchableOpacity
-                        style={styles.headerAddButton}
-                        onPress={addNote}
-                    >
-                        <Ionicons
-                            name="add"
-                            size={27}
-                            color="#214F86"
-                        />
-                    </TouchableOpacity>
-                </View>
-
-                {/* SECTION TABS */}
-                <View style={styles.sectionHeader}>
-                    <Text style={styles.sectionLabel}>Sections</Text>
-
-                    <TouchableOpacity
-                        style={styles.addSectionButton}
-                        onPress={addSection}
-                    >
-                        <Ionicons
-                            name="add-circle-outline"
-                            size={21}
-                            color="#4C956C"
-                        />
-                        <Text style={styles.addSectionText}>
-                            Add
-                        </Text>
-                    </TouchableOpacity>
-                </View>
-
-                <View style={styles.tabsContainer}>
-                    <FlatList
-                        horizontal
-                        data={sections}
-                        keyExtractor={(section) => section}
-                        showsHorizontalScrollIndicator={false}
-                        contentContainerStyle={styles.tabsContent}
-                        renderItem={({ item: section }) => (
-                            <TouchableOpacity
-                                style={[
-                                    styles.tab,
-                                    activeSection === section &&
-                                    styles.activeTab,
-                                ]}
-                                onPress={() =>
-                                    setActiveSection(section)
-                                }
-                            >
-                                <Text
-                                    style={[
-                                        styles.tabText,
-                                        activeSection === section &&
-                                        styles.activeTabText,
-                                    ]}
-                                >
-                                    {section}
-                                </Text>
-                            </TouchableOpacity>
-                        )}
-                    />
-                </View>
-
-                {/* NOTES */}
-                {sectionNotes.length === 0 ? (
-                    <View style={styles.emptyState}>
-                        <View style={styles.emptyIconContainer}>
-                            <Ionicons
-                                name="document-text-outline"
-                                size={30}
-                                color="#2465B1"
-                            />
-                        </View>
-
-                        <Text style={styles.emptyTitle}>
-                            No notes yet
-                        </Text>
-
-                        <Text style={styles.emptySubtitle}>
-                            Add a shared note for your roommates
-                            to see in {activeSection}.
-                        </Text>
-                    </View>
-                ) : (
-                    <FlatList
-                        data={sectionNotes}
-                        keyExtractor={(item) => item.id}
-                        showsVerticalScrollIndicator={false}
-                        contentContainerStyle={styles.list}
-                        renderItem={({ item }) => (
-                            <View style={styles.noteCard}>
-
-                                {/* NOTE ICON */}
-                                <View style={styles.noteIcon}>
-                                    <Ionicons
-                                        name="document-text-outline"
-                                        size={20}
-                                        color="#2465B1"
-                                    />
-                                </View>
-
-                                {/* NOTE CONTENT */}
-                                <View style={styles.noteInfo}>
-                                    <Text style={styles.noteTitle}>
-                                        {item.title}
-                                    </Text>
-
-                                    {item.content.length > 0 && (
-                                        <Text
-                                            style={styles.noteContent}
-                                            numberOfLines={3}
-                                        >
-                                            {item.content}
-                                        </Text>
-                                    )}
-                                </View>
-
-                                {/* DELETE */}
-                                <TouchableOpacity
-                                    style={styles.deleteButton}
-                                    onPress={() =>
-                                        deleteNote(item.id)
-                                    }
-                                >
-                                    <Ionicons
-                                        name="ellipsis-horizontal"
-                                        size={20}
-                                        color="#A0AAB5"
-                                    />
-                                </TouchableOpacity>
-                            </View>
-                        )}
-                    />
-                )}
-
-                {/* ADD NOTE BAR */}
-                <View style={styles.addNoteContainer}>
-                    <View style={styles.addNoteInput}>
-
-                        <TextInput
-                            placeholder="Note title..."
-                            placeholderTextColor="#8B9AAA"
-                            value={newTitle}
-                            onChangeText={setNewTitle}
-                            style={styles.titleInput}
-                        />
-
-                        <TextInput
-                            placeholder="Write something..."
-                            placeholderTextColor="#8B9AAA"
-                            value={newContent}
-                            onChangeText={setNewContent}
-                            style={styles.contentInput}
-                            onSubmitEditing={addNote}
-                        />
-
-                    </View>
-
-                    <TouchableOpacity
-                        style={styles.addCircle}
-                        onPress={addNote}
-                    >
-                        <Ionicons
-                            name="add"
-                            size={25}
-                            color="#FFFFFF"
-                        />
-                    </TouchableOpacity>
-                </View>
-            </View>
-        </SafeAreaView>
+      <View style={styles.center}>
+        <ActivityIndicator size="large" />
+      </View>
     );
+  }
+
+  if (!houseId) {
+    return (
+      <View style={styles.center}>
+        <Text style={styles.emptyTitle}>No house yet</Text>
+        <Text style={styles.emptyText}>
+          Join or create a house to start sharing notes.
+        </Text>
+      </View>
+    );
+  }
+
+  return (
+    <View style={styles.container}>
+      <View style={styles.header}>
+        <View>
+          <Text style={styles.title}>Shared Notes</Text>
+          <Text style={styles.subtitle}>
+            Keep important things in one place.
+          </Text>
+        </View>
+
+        <Pressable style={styles.addButton} onPress={openNewNote}>
+          <Text style={styles.addButtonText}>+</Text>
+        </Pressable>
+      </View>
+
+      {notes.length === 0 ? (
+        <View style={styles.emptyContainer}>
+          <View style={styles.emptyIcon}>
+            <Text style={styles.emptyIconText}>✎</Text>
+          </View>
+
+          <Text style={styles.emptyTitle}>No notes yet</Text>
+
+          <Text style={styles.emptyText}>
+            Add a note for everyone in your house to see.
+          </Text>
+
+          <Pressable style={styles.createButton} onPress={openNewNote}>
+            <Text style={styles.createButtonText}>Create a Note</Text>
+          </Pressable>
+        </View>
+      ) : (
+        <FlatList
+          data={notes}
+          keyExtractor={(item) => item.id}
+          contentContainerStyle={styles.list}
+          showsVerticalScrollIndicator={false}
+          renderItem={({ item }) => (
+            <Pressable
+              style={({ pressed }) => [
+                styles.noteCard,
+                pressed && styles.pressed,
+              ]}
+              onPress={() => openEditNote(item)}
+              onLongPress={() => deleteNote(item)}
+            >
+              <View style={styles.noteHeader}>
+                <Text style={styles.noteTitle} numberOfLines={1}>
+                  {item.title}
+                </Text>
+
+                <Text style={styles.editHint}>Edit</Text>
+              </View>
+
+              {item.content ? (
+                <Text style={styles.noteContent} numberOfLines={5}>
+                  {item.content}
+                </Text>
+              ) : null}
+            </Pressable>
+          )}
+        />
+      )}
+
+      <Modal
+        visible={modalVisible}
+        animationType="slide"
+        presentationStyle="pageSheet"
+        onRequestClose={() => setModalVisible(false)}
+      >
+        <View style={styles.modalContainer}>
+          <View style={styles.modalHeader}>
+            <Pressable onPress={() => setModalVisible(false)}>
+              <Text style={styles.cancelText}>Cancel</Text>
+            </Pressable>
+
+            <Text style={styles.modalTitle}>
+              {editingNote ? "Edit Note" : "New Note"}
+            </Text>
+
+            <Pressable onPress={saveNote} disabled={saving}>
+              {saving ? (
+                <ActivityIndicator />
+              ) : (
+                <Text style={styles.saveText}>Save</Text>
+              )}
+            </Pressable>
+          </View>
+
+          <TextInput
+            style={styles.titleInput}
+            placeholder="Title"
+            placeholderTextColor="#999"
+            value={title}
+            onChangeText={setTitle}
+            autoFocus={!editingNote}
+          />
+
+          <TextInput
+            style={styles.contentInput}
+            placeholder="Write something..."
+            placeholderTextColor="#999"
+            value={content}
+            onChangeText={setContent}
+            multiline
+            textAlignVertical="top"
+          />
+
+          {editingNote && (
+            <Pressable
+              style={styles.deleteButton}
+              onPress={() => {
+                setModalVisible(false);
+                deleteNote(editingNote);
+              }}
+            >
+              <Text style={styles.deleteButtonText}>Delete Note</Text>
+            </Pressable>
+          )}
+        </View>
+      </Modal>
+    </View>
+  );
 }
 
 const styles = StyleSheet.create({
-    safeArea: {
-        flex: 1,
-        backgroundColor: "#F8FBFF",
-    },
+  container: {
+    flex: 1,
+    backgroundColor: "#F7F7F5",
+    paddingTop: 70,
+  },
 
-    container: {
-        flex: 1,
-        backgroundColor: "#F8FBFF",
-    },
+  center: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+    backgroundColor: "#F7F7F5",
+    padding: 28,
+  },
 
-    /* HEADER */
+  header: {
+    paddingHorizontal: 24,
+    marginBottom: 20,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
 
-    header: {
-        height: 65,
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "space-between",
-        paddingHorizontal: 18,
-        backgroundColor: "#F8FBFF",
-    },
+  title: {
+    fontSize: 30,
+    fontWeight: "800",
+    color: "#111",
+  },
 
-    headerLeft: {
-        flexDirection: "row",
-        alignItems: "center",
-    },
+  subtitle: {
+    fontSize: 15,
+    color: "#777",
+    marginTop: 5,
+  },
 
-    backButton: {
-        marginRight: 8,
-    },
+  addButton: {
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    backgroundColor: "#111",
+    alignItems: "center",
+    justifyContent: "center",
+  },
 
-    title: {
-        fontSize: 20,
-        fontWeight: "700",
-        color: "#173E70",
-    },
+  addButtonText: {
+    color: "#fff",
+    fontSize: 30,
+    fontWeight: "300",
+    lineHeight: 32,
+  },
 
-    headerAddButton: {
-        padding: 5,
-    },
+  list: {
+    paddingHorizontal: 24,
+    paddingBottom: 30,
+  },
 
-    /* SECTION HEADER */
+  noteCard: {
+    backgroundColor: "#fff",
+    borderRadius: 18,
+    padding: 20,
+    marginBottom: 14,
+    borderWidth: 1,
+    borderColor: "#EAEAE7",
+  },
 
-    sectionHeader: {
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "space-between",
-        paddingHorizontal: 20,
-        marginTop: 2,
-        marginBottom: 7,
-    },
+  noteHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 8,
+  },
 
-    sectionLabel: {
-        fontSize: 13,
-        fontWeight: "700",
-        color: "#6C8096",
-        textTransform: "uppercase",
-        letterSpacing: 0.6,
-    },
+  noteTitle: {
+    flex: 1,
+    fontSize: 19,
+    fontWeight: "700",
+    color: "#111",
+    marginRight: 10,
+  },
 
-    addSectionButton: {
-        flexDirection: "row",
-        alignItems: "center",
-    },
+  editHint: {
+    fontSize: 13,
+    color: "#999",
+  },
 
-    addSectionText: {
-        fontSize: 13,
-        fontWeight: "600",
-        color: "#4C956C",
-        marginLeft: 4,
-    },
+  noteContent: {
+    fontSize: 15,
+    color: "#555",
+    lineHeight: 22,
+  },
 
-    /* TABS */
+  pressed: {
+    opacity: 0.7,
+  },
 
-    tabsContainer: {
-        backgroundColor: "#FFFFFF",
-        marginHorizontal: 18,
-        marginBottom: 8,
-        borderRadius: 16,
-        borderWidth: 1,
-        borderColor: "#E5ECF4",
+  emptyContainer: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 40,
+    paddingBottom: 80,
+  },
 
-        shadowColor: "#7A9AB8",
-        shadowOpacity: 0.06,
-        shadowRadius: 5,
-        shadowOffset: {
-            width: 0,
-            height: 2,
-        },
-        elevation: 1,
-    },
+  emptyIcon: {
+    width: 76,
+    height: 76,
+    borderRadius: 38,
+    backgroundColor: "#EAEAE7",
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 20,
+  },
 
-    tabsContent: {
-        padding: 3,
-    },
+  emptyIconText: {
+    fontSize: 34,
+    color: "#555",
+  },
 
-    tab: {
-        height: 38,
-        paddingHorizontal: 18,
-        alignItems: "center",
-        justifyContent: "center",
-        borderRadius: 13,
-        marginRight: 2,
-    },
+  emptyTitle: {
+    fontSize: 22,
+    fontWeight: "700",
+    color: "#111",
+    textAlign: "center",
+    marginBottom: 8,
+  },
 
-    activeTab: {
-        backgroundColor: "#2465B1",
-    },
+  emptyText: {
+    fontSize: 15,
+    lineHeight: 22,
+    color: "#777",
+    textAlign: "center",
+    maxWidth: 300,
+  },
 
-    tabText: {
-        fontSize: 13,
-        fontWeight: "600",
-        color: "#375879",
-    },
+  createButton: {
+    marginTop: 22,
+    backgroundColor: "#111",
+    paddingHorizontal: 22,
+    height: 48,
+    borderRadius: 13,
+    justifyContent: "center",
+  },
 
-    activeTabText: {
-        color: "#FFFFFF",
-    },
+  createButtonText: {
+    color: "#fff",
+    fontSize: 15,
+    fontWeight: "700",
+  },
 
-    /* EMPTY STATE */
+  modalContainer: {
+    flex: 1,
+    backgroundColor: "#F7F7F5",
+    paddingTop: 20,
+  },
 
-    emptyState: {
-        flex: 1,
-        alignItems: "center",
-        justifyContent: "center",
-        paddingHorizontal: 40,
-        paddingBottom: 90,
-    },
+  modalHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 20,
+    paddingBottom: 20,
+    borderBottomWidth: 1,
+    borderBottomColor: "#E5E5E2",
+  },
 
-    emptyIconContainer: {
-        width: 60,
-        height: 60,
-        borderRadius: 18,
-        backgroundColor: "#E8F2FF",
-        alignItems: "center",
-        justifyContent: "center",
-        marginBottom: 12,
-    },
+  modalTitle: {
+    fontSize: 17,
+    fontWeight: "700",
+    color: "#111",
+  },
 
-    emptyTitle: {
-        fontSize: 16,
-        fontWeight: "700",
-        color: "#234B73",
-        marginBottom: 4,
-    },
+  cancelText: {
+    color: "#666",
+    fontSize: 16,
+  },
 
-    emptySubtitle: {
-        fontSize: 13,
-        color: "#71839A",
-        textAlign: "center",
-        lineHeight: 19,
-    },
+  saveText: {
+    color: "#111",
+    fontSize: 16,
+    fontWeight: "700",
+  },
 
-    /* LIST */
+  titleInput: {
+    margin: 20,
+    marginBottom: 10,
+    backgroundColor: "#fff",
+    borderRadius: 14,
+    paddingHorizontal: 16,
+    height: 54,
+    fontSize: 20,
+    fontWeight: "600",
+    color: "#111",
+  },
 
-    list: {
-        paddingHorizontal: 18,
-        paddingTop: 8,
-        paddingBottom: 125,
-    },
+  contentInput: {
+    marginHorizontal: 20,
+    backgroundColor: "#fff",
+    borderRadius: 14,
+    padding: 16,
+    minHeight: 220,
+    fontSize: 16,
+    lineHeight: 24,
+    color: "#111",
+  },
 
-    /* NOTE CARD */
+  deleteButton: {
+    margin: 20,
+    height: 50,
+    borderRadius: 13,
+    borderWidth: 1,
+    borderColor: "#E0CFCF",
+    alignItems: "center",
+    justifyContent: "center",
+  },
 
-    noteCard: {
-        flexDirection: "row",
-        backgroundColor: "#FFFFFF",
-        borderRadius: 15,
-        marginBottom: 9,
-        padding: 13,
-        minHeight: 78,
-        borderWidth: 1,
-        borderColor: "#E5ECF4",
-
-        shadowColor: "#7A9AB8",
-        shadowOpacity: 0.05,
-        shadowRadius: 4,
-        shadowOffset: {
-            width: 0,
-            height: 1,
-        },
-        elevation: 1,
-    },
-
-    noteIcon: {
-        width: 39,
-        height: 39,
-        borderRadius: 12,
-        backgroundColor: "#E8F2FF",
-        alignItems: "center",
-        justifyContent: "center",
-        marginRight: 11,
-    },
-
-    noteInfo: {
-        flex: 1,
-        paddingTop: 1,
-    },
-
-    noteTitle: {
-        fontSize: 15,
-        fontWeight: "700",
-        color: "#2D5276",
-        marginBottom: 4,
-    },
-
-    noteContent: {
-        fontSize: 13,
-        color: "#71839A",
-        lineHeight: 18,
-    },
-
-    deleteButton: {
-        width: 28,
-        alignItems: "center",
-        justifyContent: "center",
-    },
-
-    /* ADD NOTE */
-
-    addNoteContainer: {
-        position: "absolute",
-        bottom: 15,
-        left: 18,
-        right: 18,
-        flexDirection: "row",
-        alignItems: "center",
-    },
-
-    addNoteInput: {
-        flex: 1,
-        minHeight: 62,
-        backgroundColor: "#FFFFFF",
-        borderRadius: 20,
-        paddingHorizontal: 17,
-        paddingVertical: 7,
-        borderWidth: 1,
-        borderColor: "#E5ECF4",
-
-        shadowColor: "#7A9AB8",
-        shadowOpacity: 0.06,
-        shadowRadius: 5,
-        shadowOffset: {
-            width: 0,
-            height: 2,
-        },
-        elevation: 1,
-    },
-
-    titleInput: {
-        height: 25,
-        fontSize: 14,
-        fontWeight: "600",
-        color: "#2D5276",
-    },
-
-    contentInput: {
-        height: 27,
-        fontSize: 13,
-        color: "#2D5276",
-    },
-
-    addCircle: {
-        width: 43,
-        height: 43,
-        borderRadius: 22,
-        backgroundColor: "#2465B1",
-        alignItems: "center",
-        justifyContent: "center",
-        marginLeft: 8,
-
-        shadowColor: "#7A9AB8",
-        shadowOpacity: 0.15,
-        shadowRadius: 6,
-        shadowOffset: {
-            width: 0,
-            height: 3,
-        },
-        elevation: 2,
-    },
+  deleteButtonText: {
+    color: "#B33",
+    fontSize: 15,
+    fontWeight: "600",
+  },
 });
