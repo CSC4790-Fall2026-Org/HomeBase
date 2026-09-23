@@ -321,22 +321,6 @@ export default function HomeScreen() {
             </Text>
           </Pressable>
 
-          <Pressable
-            style={styles.actionCard}
-            onPress={() => router.push("/explore")}
-          >
-            <Text style={styles.actionEmoji}>
-              ✨
-            </Text>
-
-            <Text style={styles.actionTitle}>
-              Explore
-            </Text>
-
-            <Text style={styles.actionSubtitle}>
-              More HomeBase
-            </Text>
-          </Pressable>
         </View>
       </View>
     </ScrollView>
