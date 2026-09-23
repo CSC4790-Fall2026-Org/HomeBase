@@ -1,230 +1,423 @@
 import { Ionicons } from "@expo/vector-icons";
-import { useState } from "react";
+import { router } from "expo-router";
 import {
-    FlatList,
-    SafeAreaView,
-    StatusBar,
+    addDoc,
+    collection,
+    deleteDoc,
+    doc,
+    getDoc,
+    onSnapshot,
+    orderBy,
+    query,
+    updateDoc,
+} from "firebase/firestore";
+import { useEffect, useState } from "react";
+import {
+    ActivityIndicator,
+    Alert,
+    KeyboardAvoidingView,
+    Platform,
+    Pressable,
+    ScrollView,
     StyleSheet,
     Text,
     TextInput,
-    TouchableOpacity,
     View,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+
+import { useAuth } from "@/context/AuthContext";
+import { db } from "@/services/firebase";
 
 type GroceryItem = {
   id: string;
   name: string;
-  quantity: string;
+  category: "Groceries" | "Other";
   completed: boolean;
+  createdAt: number;
 };
 
-type Category = string;
+const categories = ["Groceries", "Other"] as const;
 
-export default function GroceryScreen() {
-  const [categories] = useState<Category[]>([
-    "Groceries",
-    "Other",
-  ]);
+export default function GroceriesScreen() {
+  const { user } = useAuth();
 
-  const [activeTab, setActiveTab] = useState<Category>(
-    categories[0]
-  );
-
-  const [newItem, setNewItem] = useState("");
-  const [newQuantity, setNewQuantity] = useState("");
-
+  const [houseId, setHouseId] = useState<string | null>(null);
   const [items, setItems] = useState<GroceryItem[]>([]);
+  const [newItem, setNewItem] = useState("");
+  const [selectedCategory, setSelectedCategory] =
+    useState<(typeof categories)[number]>("Groceries");
+  const [loading, setLoading] = useState(true);
+  const [adding, setAdding] = useState(false);
 
-  const toggleItem = (id: string) => {
-    setItems(
-      items.map((item) =>
-        item.id === id
-          ? { ...item, completed: !item.completed }
-          : item
-      )
+  // Get the user's house
+  useEffect(() => {
+    const loadHouse = async () => {
+      if (!user) {
+        setHouseId(null);
+        setLoading(false);
+        return;
+      }
+
+      try {
+        const userSnapshot = await getDoc(doc(db, "users", user.uid));
+        const userData = userSnapshot.data();
+
+        setHouseId(userData?.houseId ?? null);
+      } catch (error) {
+        console.error("LOAD HOUSE ERROR:", error);
+        Alert.alert("Error", "Could not load your house.");
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    loadHouse();
+  }, [user]);
+
+  // Listen for shared grocery changes in real time
+  useEffect(() => {
+    if (!houseId) {
+      setItems([]);
+      return;
+    }
+
+    const groceriesRef = collection(
+      db,
+      "houses",
+      houseId,
+      "groceries"
+    );
+
+    const groceriesQuery = query(
+      groceriesRef,
+      orderBy("createdAt", "desc")
+    );
+
+    const unsubscribe = onSnapshot(
+      groceriesQuery,
+      (snapshot) => {
+        const groceryItems: GroceryItem[] = snapshot.docs.map((item) => {
+          const data = item.data();
+
+          return {
+            id: item.id,
+            name: data.name ?? "",
+            category: data.category ?? "Groceries",
+            completed: data.completed ?? false,
+            createdAt: data.createdAt ?? 0,
+          };
+        });
+
+        setItems(groceryItems);
+      },
+      (error) => {
+        console.error("GROCERIES LISTENER ERROR:", error);
+        Alert.alert(
+          "Error",
+          "Could not load the shared grocery list."
+        );
+      }
+    );
+
+    return unsubscribe;
+  }, [houseId]);
+
+  const addItem = async () => {
+    const trimmedItem = newItem.trim();
+
+    if (!trimmedItem) {
+      return;
+    }
+
+    if (!houseId || !user) {
+      Alert.alert(
+        "No house",
+        "You need to be part of a house before adding groceries."
+      );
+      return;
+    }
+
+    setAdding(true);
+
+    try {
+      await addDoc(
+        collection(db, "houses", houseId, "groceries"),
+        {
+          name: trimmedItem,
+          category: selectedCategory,
+          completed: false,
+          createdAt: Date.now(),
+          createdBy: user.uid,
+        }
+      );
+
+      setNewItem("");
+    } catch (error) {
+      console.error("ADD GROCERY ERROR:", error);
+      Alert.alert(
+        "Error",
+        "Could not add this item to the shared grocery list."
+      );
+    } finally {
+      setAdding(false);
+    }
+  };
+
+  const toggleItem = async (item: GroceryItem) => {
+    if (!houseId) return;
+
+    try {
+      await updateDoc(
+        doc(db, "houses", houseId, "groceries", item.id),
+        {
+          completed: !item.completed,
+        }
+      );
+    } catch (error) {
+      console.error("TOGGLE GROCERY ERROR:", error);
+      Alert.alert("Error", "Could not update this item.");
+    }
+  };
+
+  const deleteItem = async (item: GroceryItem) => {
+    if (!houseId) return;
+
+    try {
+      await deleteDoc(
+        doc(db, "houses", houseId, "groceries", item.id)
+      );
+    } catch (error) {
+      console.error("DELETE GROCERY ERROR:", error);
+      Alert.alert("Error", "Could not delete this item.");
+    }
+  };
+
+  const confirmDelete = (item: GroceryItem) => {
+    Alert.alert(
+      "Delete item?",
+      `Remove "${item.name}" from the shared grocery list?`,
+      [
+        {
+          text: "Cancel",
+          style: "cancel",
+        },
+        {
+          text: "Delete",
+          style: "destructive",
+          onPress: () => deleteItem(item),
+        },
+      ]
     );
   };
 
-  const addItem = () => {
-    if (newItem.trim() === "") return;
+  const groceryItems = items.filter(
+    (item) => item.category === "Groceries"
+  );
 
-    const item: GroceryItem = {
-      id: Date.now().toString(),
-      name: newItem.trim(),
-      quantity: newQuantity.trim() || "1",
-      completed: false,
-    };
+  const otherItems = items.filter(
+    (item) => item.category === "Other"
+  );
 
-    setItems([...items, item]);
-    setNewItem("");
-    setNewQuantity("");
+  const renderItem = (item: GroceryItem) => (
+    <View key={item.id} style={styles.itemCard}>
+      <Pressable
+        style={styles.itemMain}
+        onPress={() => toggleItem(item)}
+      >
+        <View
+          style={[
+            styles.checkbox,
+            item.completed && styles.checkboxCompleted,
+          ]}
+        >
+          {item.completed && (
+            <Ionicons name="checkmark" size={16} color="#FFFFFF" />
+          )}
+        </View>
+
+        <Text
+          style={[
+            styles.itemText,
+            item.completed && styles.itemTextCompleted,
+          ]}
+        >
+          {item.name}
+        </Text>
+      </Pressable>
+
+      <Pressable
+        style={styles.deleteButton}
+        onPress={() => confirmDelete(item)}
+        hitSlop={8}
+      >
+        <Ionicons name="trash-outline" size={20} color="#777777" />
+      </Pressable>
+    </View>
+  );
+
+  const renderSection = (
+    title: string,
+    sectionItems: GroceryItem[]
+  ) => {
+    if (sectionItems.length === 0) {
+      return null;
+    }
+
+    return (
+      <View style={styles.section}>
+        <Text style={styles.sectionTitle}>{title}</Text>
+
+        {sectionItems.map(renderItem)}
+      </View>
+    );
   };
 
-  const deleteItem = (id: string) => {
-    setItems(items.filter((item) => item.id !== id));
-  };
+  if (loading) {
+    return (
+      <SafeAreaView style={styles.safeArea}>
+        <View style={styles.loadingContainer}>
+          <ActivityIndicator size="large" />
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  if (!user) {
+    return (
+      <SafeAreaView style={styles.safeArea}>
+        <View style={styles.emptyContainer}>
+          <Text style={styles.emptyTitle}>Sign in to use Groceries</Text>
+          <Text style={styles.emptyText}>
+            Your shared grocery list will appear here.
+          </Text>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  if (!houseId) {
+    return (
+      <SafeAreaView style={styles.safeArea}>
+        <View style={styles.emptyContainer}>
+          <Text style={styles.emptyTitle}>No house yet</Text>
+          <Text style={styles.emptyText}>
+            Join or create a house to start a shared grocery list.
+          </Text>
+
+          <Pressable
+            style={styles.houseButton}
+            onPress={() => router.push("/house")}
+          >
+            <Text style={styles.houseButtonText}>
+              Set Up Your House
+            </Text>
+          </Pressable>
+        </View>
+      </SafeAreaView>
+    );
+  }
 
   return (
     <SafeAreaView style={styles.safeArea}>
-      <StatusBar barStyle="dark-content" />
-
-      <View style={styles.container}>
-        {/* Header */}
+      <KeyboardAvoidingView
+        style={styles.container}
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
+      >
         <View style={styles.header}>
           <View>
             <Text style={styles.title}>Groceries</Text>
             <Text style={styles.subtitle}>
-              Keep your household shopping list together.
+              Shared with everyone in your house
             </Text>
           </View>
+        </View>
 
-          <TouchableOpacity
-            style={styles.headerAddButton}
+        <View style={styles.inputCard}>
+          <TextInput
+            style={styles.input}
+            placeholder="Add an item..."
+            placeholderTextColor="#999999"
+            value={newItem}
+            onChangeText={setNewItem}
+            onSubmitEditing={addItem}
+            returnKeyType="done"
+          />
+
+          <Pressable
+            style={[
+              styles.addButton,
+              adding && styles.addButtonDisabled,
+            ]}
             onPress={addItem}
+            disabled={adding}
           >
-            <Ionicons name="add" size={28} color="#FFFFFF" />
-          </TouchableOpacity>
+            {adding ? (
+              <ActivityIndicator size="small" color="#FFFFFF" />
+            ) : (
+              <Ionicons name="add" size={24} color="#FFFFFF" />
+            )}
+          </Pressable>
         </View>
 
-        {/* Category Tabs */}
-        <View style={styles.tabsContainer}>
-          {categories.map((category) => (
-            <TouchableOpacity
-              key={category}
-              style={[
-                styles.tab,
-                activeTab === category && styles.activeTab,
-              ]}
-              onPress={() => setActiveTab(category)}
-            >
-              <Text
+        <View style={styles.categoryRow}>
+          {categories.map((category) => {
+            const selected = selectedCategory === category;
+
+            return (
+              <Pressable
+                key={category}
                 style={[
-                  styles.tabText,
-                  activeTab === category &&
-                    styles.activeTabText,
+                  styles.categoryButton,
+                  selected && styles.categoryButtonSelected,
                 ]}
+                onPress={() => setSelectedCategory(category)}
               >
-                {category}
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </View>
-
-        {/* Grocery List */}
-        {items.length === 0 ? (
-          <View style={styles.emptyState}>
-            <View style={styles.emptyIconContainer}>
-              <Text style={styles.emptyIcon}>🛒</Text>
-            </View>
-
-            <Text style={styles.emptyTitle}>
-              No groceries yet
-            </Text>
-
-            <Text style={styles.emptySubtitle}>
-              Add something below to get your household list
-              started.
-            </Text>
-          </View>
-        ) : (
-          <FlatList
-            data={items}
-            keyExtractor={(item) => item.id}
-            showsVerticalScrollIndicator={false}
-            contentContainerStyle={styles.list}
-            renderItem={({ item }) => (
-              <View style={styles.groceryRow}>
-                {/* Checkbox */}
-                <TouchableOpacity
-                  style={[
-                    styles.checkbox,
-                    item.completed &&
-                      styles.checkboxCompleted,
-                  ]}
-                  onPress={() => toggleItem(item.id)}
-                >
-                  {item.completed && (
-                    <Ionicons
-                      name="checkmark"
-                      size={17}
-                      color="#FFFFFF"
-                    />
-                  )}
-                </TouchableOpacity>
-
-                {/* Item */}
-                <View style={styles.itemInfo}>
-                  <Text
-                    style={[
-                      styles.itemName,
-                      item.completed &&
-                        styles.completedText,
-                    ]}
-                  >
-                    {item.name}
-                  </Text>
-                </View>
-
-                {/* Quantity */}
                 <Text
                   style={[
-                    styles.quantity,
-                    item.completed &&
-                      styles.completedQuantity,
+                    styles.categoryText,
+                    selected && styles.categoryTextSelected,
                   ]}
                 >
-                  {item.quantity}
+                  {category}
                 </Text>
-
-                {/* Delete */}
-                <TouchableOpacity
-                  onPress={() => deleteItem(item.id)}
-                  style={styles.deleteButton}
-                >
-                  <Ionicons
-                    name="trash-outline"
-                    size={19}
-                    color="#999"
-                  />
-                </TouchableOpacity>
-              </View>
-            )}
-          />
-        )}
-
-        {/* Add Item Bar */}
-        <View style={styles.addItemContainer}>
-          <View style={styles.addItemInput}>
-            <TextInput
-              placeholder="Add item..."
-              placeholderTextColor="#999"
-              value={newItem}
-              onChangeText={setNewItem}
-              style={styles.textInput}
-              onSubmitEditing={addItem}
-            />
-
-            <TextInput
-              placeholder="Qty"
-              placeholderTextColor="#999"
-              value={newQuantity}
-              onChangeText={setNewQuantity}
-              style={styles.quantityInput}
-            />
-          </View>
-
-          <TouchableOpacity
-            style={styles.addCircle}
-            onPress={addItem}
-          >
-            <Ionicons
-              name="add"
-              size={25}
-              color="#FFFFFF"
-            />
-          </TouchableOpacity>
+              </Pressable>
+            );
+          })}
         </View>
-      </View>
+
+        <ScrollView
+          style={styles.list}
+          contentContainerStyle={styles.listContent}
+          showsVerticalScrollIndicator={false}
+        >
+          {items.length === 0 ? (
+            <View style={styles.emptyList}>
+              <View style={styles.emptyIcon}>
+                <Ionicons
+                  name="cart-outline"
+                  size={32}
+                  color="#111111"
+                />
+              </View>
+
+              <Text style={styles.emptyTitle}>
+                Your list is empty
+              </Text>
+
+              <Text style={styles.emptyText}>
+                Add something above and everyone in your house will
+                see it.
+              </Text>
+            </View>
+          ) : (
+            <>
+              {renderSection("Groceries", groceryItems)}
+              {renderSection("Other", otherItems)}
+            </>
+          )}
+        </ScrollView>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
@@ -237,230 +430,210 @@ const styles = StyleSheet.create({
 
   container: {
     flex: 1,
-    backgroundColor: "#F7F7F5",
-    paddingTop: 45,
   },
 
-  /* HEADER */
+  loadingContainer: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
 
   header: {
-    paddingHorizontal: 24,
-    marginBottom: 20,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
+    paddingHorizontal: 20,
+    paddingTop: 12,
+    paddingBottom: 18,
   },
 
   title: {
-    fontSize: 30,
-    fontWeight: "800",
-    color: "#111",
+    fontSize: 32,
+    fontWeight: "700",
+    color: "#111111",
   },
 
   subtitle: {
+    marginTop: 4,
     fontSize: 15,
-    color: "#777",
-    marginTop: 5,
-    maxWidth: 280,
+    color: "#777777",
   },
 
-  headerAddButton: {
-    width: 46,
-    height: 46,
-    borderRadius: 23,
-    backgroundColor: "#111",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-
-  /* CATEGORY TABS */
-
-  tabsContainer: {
+  inputCard: {
     flexDirection: "row",
+    alignItems: "center",
+    marginHorizontal: 20,
+    padding: 6,
     backgroundColor: "#FFFFFF",
-    marginHorizontal: 24,
-    marginBottom: 18,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: "#EAEAE7",
-    padding: 4,
+    borderColor: "#E5E5E2",
   },
 
-  tab: {
+  input: {
     flex: 1,
-    height: 40,
+    height: 46,
+    paddingHorizontal: 14,
+    fontSize: 16,
+    color: "#111111",
+  },
+
+  addButton: {
+    width: 46,
+    height: 46,
+    borderRadius: 13,
+    backgroundColor: "#111111",
     alignItems: "center",
     justifyContent: "center",
-    borderRadius: 12,
   },
 
-  activeTab: {
-    backgroundColor: "#111",
+  addButtonDisabled: {
+    opacity: 0.6,
   },
 
-  tabText: {
+  categoryRow: {
+    flexDirection: "row",
+    paddingHorizontal: 20,
+    paddingTop: 16,
+    gap: 10,
+  },
+
+  categoryButton: {
+    paddingHorizontal: 16,
+    paddingVertical: 9,
+    borderRadius: 20,
+    backgroundColor: "#E9E9E6",
+  },
+
+  categoryButtonSelected: {
+    backgroundColor: "#111111",
+  },
+
+  categoryText: {
     fontSize: 14,
     fontWeight: "600",
-    color: "#777",
+    color: "#555555",
   },
 
-  activeTabText: {
+  categoryTextSelected: {
     color: "#FFFFFF",
   },
 
-  /* EMPTY STATE */
-
-  emptyState: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 40,
-    paddingBottom: 90,
-  },
-
-  emptyIconContainer: {
-    width: 76,
-    height: 76,
-    borderRadius: 38,
-    backgroundColor: "#EAEAE7",
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 20,
-  },
-
-  emptyIcon: {
-    fontSize: 32,
-  },
-
-  emptyTitle: {
-    fontSize: 22,
-    fontWeight: "700",
-    color: "#111",
-    marginBottom: 8,
-  },
-
-  emptySubtitle: {
-    fontSize: 15,
-    lineHeight: 22,
-    color: "#777",
-    textAlign: "center",
-    maxWidth: 300,
-  },
-
-  /* LIST */
-
   list: {
-    paddingHorizontal: 24,
-    paddingBottom: 110,
+    flex: 1,
   },
 
-  groceryRow: {
-    minHeight: 62,
+  listContent: {
+    padding: 20,
+    paddingBottom: 40,
+  },
+
+  section: {
+    marginBottom: 22,
+  },
+
+  sectionTitle: {
+    marginBottom: 10,
+    fontSize: 17,
+    fontWeight: "700",
+    color: "#111111",
+  },
+
+  itemCard: {
     flexDirection: "row",
     alignItems: "center",
     backgroundColor: "#FFFFFF",
     borderRadius: 16,
-    marginBottom: 10,
-    paddingHorizontal: 16,
+    padding: 15,
+    marginBottom: 9,
     borderWidth: 1,
-    borderColor: "#EAEAE7",
+    borderColor: "#E5E5E2",
   },
 
-  /* CHECKBOX */
+  itemMain: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+  },
 
   checkbox: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
+    width: 25,
+    height: 25,
+    borderRadius: 8,
     borderWidth: 1.5,
-    borderColor: "#BDBDB8",
+    borderColor: "#BBBBB7",
     alignItems: "center",
     justifyContent: "center",
-    marginRight: 14,
+    marginRight: 12,
   },
 
   checkboxCompleted: {
-    backgroundColor: "#111",
-    borderColor: "#111",
+    backgroundColor: "#111111",
+    borderColor: "#111111",
   },
 
-  /* ITEM */
-
-  itemInfo: {
+  itemText: {
     flex: 1,
-  },
-
-  itemName: {
     fontSize: 16,
-    fontWeight: "600",
-    color: "#111",
+    color: "#111111",
   },
 
-  completedText: {
-    color: "#999",
+  itemTextCompleted: {
+    color: "#999999",
     textDecorationLine: "line-through",
   },
 
-  quantity: {
-    fontSize: 14,
-    color: "#777",
-    marginRight: 14,
-  },
-
-  completedQuantity: {
-    color: "#AAA",
-  },
-
   deleteButton: {
-    width: 30,
+    padding: 6,
+    marginLeft: 8,
+  },
+
+  emptyList: {
+    alignItems: "center",
+    paddingTop: 70,
+    paddingHorizontal: 30,
+  },
+
+  emptyIcon: {
+    width: 68,
+    height: 68,
+    borderRadius: 22,
+    backgroundColor: "#E9E9E6",
     alignItems: "center",
     justifyContent: "center",
+    marginBottom: 16,
   },
 
-  /* ADD ITEM */
-
-  addItemContainer: {
-    position: "absolute",
-    bottom: 15,
-    left: 24,
-    right: 24,
-    flexDirection: "row",
-    alignItems: "center",
-  },
-
-  addItemInput: {
+  emptyContainer: {
     flex: 1,
-    height: 52,
-    flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#FFFFFF",
-    borderRadius: 26,
-    paddingLeft: 18,
-    paddingRight: 8,
-    borderWidth: 1,
-    borderColor: "#EAEAE7",
+    justifyContent: "center",
+    paddingHorizontal: 30,
   },
 
-  textInput: {
-    flex: 1,
+  emptyTitle: {
+    fontSize: 20,
+    fontWeight: "700",
+    color: "#111111",
+    textAlign: "center",
+    marginBottom: 8,
+  },
+
+  emptyText: {
     fontSize: 15,
-    color: "#111",
-  },
-
-  quantityInput: {
-    width: 45,
-    fontSize: 14,
-    color: "#111",
+    lineHeight: 22,
+    color: "#777777",
     textAlign: "center",
   },
 
-  addCircle: {
-    width: 46,
-    height: 46,
-    borderRadius: 23,
-    backgroundColor: "#111",
-    alignItems: "center",
-    justifyContent: "center",
-    marginLeft: 8,
+  houseButton: {
+    marginTop: 20,
+    backgroundColor: "#111111",
+    paddingHorizontal: 22,
+    paddingVertical: 13,
+    borderRadius: 12,
+  },
+
+  houseButtonText: {
+    color: "#FFFFFF",
+    fontSize: 15,
+    fontWeight: "600",
   },
 });
