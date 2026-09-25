@@ -2,6 +2,7 @@ import { router } from "expo-router";
 import {
   addDoc,
   collection,
+  deleteDoc,
   doc,
   getDoc,
   onSnapshot,
@@ -12,7 +13,9 @@ import {
 import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   Modal,
+  Platform,
   Pressable,
   SafeAreaView,
   ScrollView,
@@ -21,7 +24,7 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { Calendar } from "react-native-calendars";
+import { Calendar, CalendarProvider, WeekCalendar } from "react-native-calendars";
 
 import { useAuth } from "@/context/AuthContext";
 import { db } from "@/services/firebase";
@@ -39,8 +42,38 @@ type CalendarEvent = {
   roommateId: string;
 };
 
+type ViewMode = "month" | "week" | "day";
+
 // Assigned to members in join order so colors stay stable.
 const PALETTE = ["#F4A6C1", "#A8D8EA", "#F6D98B", "#B7E4C7", "#D7B9F2", "#F2B79F"];
+
+// Alert.alert is a no-op on Expo web, so confirmations need a web-aware shim.
+function confirmAction(message: string): Promise<boolean> {
+  if (Platform.OS === "web") {
+    return Promise.resolve(window.confirm(message));
+  }
+
+  return new Promise((resolve) => {
+    Alert.alert(
+      "Are you sure?",
+      message,
+      [
+        { text: "Cancel", style: "cancel", onPress: () => resolve(false) },
+        { text: "Delete", style: "destructive", onPress: () => resolve(true) },
+      ],
+      { cancelable: true, onDismiss: () => resolve(false) }
+    );
+  });
+}
+
+function formatDayLabel(dateString: string) {
+  const d = new Date(`${dateString}T00:00:00`);
+  return d.toLocaleDateString(undefined, {
+    weekday: "long",
+    month: "long",
+    day: "numeric",
+  });
+}
 
 export default function CalendarScreen() {
   const { user } = useAuth();
@@ -54,6 +87,7 @@ export default function CalendarScreen() {
   const [events, setEvents] = useState<CalendarEvent[]>([]);
 
   const [selectedDate, setSelectedDate] = useState(today);
+  const [viewMode, setViewMode] = useState<ViewMode>("month");
 
   const [modalVisible, setModalVisible] = useState(false);
   const [newEventTitle, setNewEventTitle] = useState("");
@@ -171,6 +205,32 @@ export default function CalendarScreen() {
     }
   };
 
+  const deleteEvent = async (event: CalendarEvent) => {
+    if (!houseId) {
+      return;
+    }
+
+    const confirmed = await confirmAction(
+      `Delete "${event.title}"? This can't be undone.`
+    );
+
+    if (!confirmed) {
+      return;
+    }
+
+    try {
+      await deleteDoc(doc(db, "houses", houseId, "events", event.id));
+    } catch (error) {
+      console.error("DELETE EVENT ERROR:", error);
+    }
+  };
+
+  const shiftDay = (delta: number) => {
+    const d = new Date(`${selectedDate}T00:00:00`);
+    d.setDate(d.getDate() + delta);
+    setSelectedDate(d.toISOString().split("T")[0]);
+  };
+
   const selectedEvents = events.filter(
     (event) => event.date === selectedDate
   );
@@ -203,6 +263,14 @@ export default function CalendarScreen() {
     ...markedDates[selectedDate],
     selected: true,
     selectedColor: "#000000",
+  };
+
+  const calendarTheme = {
+    todayTextColor: "#000000",
+    arrowColor: "#000000",
+    textDayFontWeight: "500" as const,
+    textMonthFontWeight: "bold" as const,
+    textDayHeaderFontWeight: "600" as const,
   };
 
   if (loadingHouse) {
@@ -241,20 +309,76 @@ export default function CalendarScreen() {
           Keep track of everyone's schedule
         </Text>
 
+        <View style={styles.viewToggle}>
+          {(["month", "week", "day"] as ViewMode[]).map((mode) => (
+            <Pressable
+              key={mode}
+              style={[
+                styles.viewToggleButton,
+                viewMode === mode && styles.viewToggleButtonActive,
+              ]}
+              onPress={() => setViewMode(mode)}
+            >
+              <Text
+                style={[
+                  styles.viewToggleText,
+                  viewMode === mode && styles.viewToggleTextActive,
+                ]}
+              >
+                {mode.charAt(0).toUpperCase() + mode.slice(1)}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
+
         <View style={styles.calendarContainer}>
-          <Calendar
-            current={selectedDate}
-            onDayPress={(day) => setSelectedDate(day.dateString)}
-            markingType="multi-dot"
-            markedDates={markedDates}
-            theme={{
-              todayTextColor: "#000000",
-              arrowColor: "#000000",
-              textDayFontWeight: "500",
-              textMonthFontWeight: "bold",
-              textDayHeaderFontWeight: "600",
-            }}
-          />
+          {viewMode === "month" && (
+            <Calendar
+              current={selectedDate}
+              onDayPress={(day) => setSelectedDate(day.dateString)}
+              markingType="multi-dot"
+              markedDates={markedDates}
+              theme={calendarTheme}
+            />
+          )}
+
+          {viewMode === "week" && (
+            <CalendarProvider
+              date={selectedDate}
+              onDateChanged={(date) => setSelectedDate(date)}
+            >
+              <WeekCalendar
+                firstDay={0}
+                markingType="multi-dot"
+                markedDates={markedDates}
+                theme={calendarTheme}
+              />
+            </CalendarProvider>
+          )}
+
+          {viewMode === "day" && (
+            <View style={styles.dayNav}>
+              <Pressable
+                style={styles.dayNavArrow}
+                onPress={() => shiftDay(-1)}
+              >
+                <Text style={styles.dayNavArrowText}>‹</Text>
+              </Pressable>
+
+              <Pressable onPress={() => setSelectedDate(today)}>
+                <Text style={styles.dayNavLabel}>
+                  {formatDayLabel(selectedDate)}
+                </Text>
+              </Pressable>
+
+              <Pressable
+                style={styles.dayNavArrow}
+                onPress={() => shiftDay(1)}
+              >
+                <Text style={styles.dayNavArrowText}>›</Text>
+              </Pressable>
+            </View>
+          )}
         </View>
 
         <Pressable
@@ -305,6 +429,8 @@ export default function CalendarScreen() {
                 return null;
               }
 
+              const isMine = event.roommateId === user?.uid;
+
               return (
                 <View
                   key={event.id}
@@ -313,19 +439,31 @@ export default function CalendarScreen() {
                     { borderLeftColor: roommate.color },
                   ]}
                 >
-                  <View>
+                  <View style={styles.eventInfo}>
                     <Text style={styles.eventTitle}>{event.title}</Text>
                     <Text style={styles.eventRoommate}>
                       {roommate.name}
                     </Text>
                   </View>
 
-                  <View
-                    style={[
-                      styles.eventColor,
-                      { backgroundColor: roommate.color },
-                    ]}
-                  />
+                  <View style={styles.eventRight}>
+                    <View
+                      style={[
+                        styles.eventColor,
+                        { backgroundColor: roommate.color },
+                      ]}
+                    />
+
+                    {isMine && (
+                      <Pressable
+                        style={styles.deleteButton}
+                        onPress={() => deleteEvent(event)}
+                        hitSlop={8}
+                      >
+                        <Text style={styles.deleteButtonText}>×</Text>
+                      </Pressable>
+                    )}
+                  </View>
                 </View>
               );
             })
@@ -419,7 +557,32 @@ const styles = StyleSheet.create({
     color: "#666",
     textAlign: "center",
     marginTop: 6,
-    marginBottom: 20,
+    marginBottom: 16,
+  },
+  viewToggle: {
+    flexDirection: "row",
+    marginHorizontal: 20,
+    marginBottom: 16,
+    backgroundColor: "#F0F0EE",
+    borderRadius: 10,
+    padding: 4,
+  },
+  viewToggleButton: {
+    flex: 1,
+    paddingVertical: 8,
+    borderRadius: 8,
+    alignItems: "center",
+  },
+  viewToggleButtonActive: {
+    backgroundColor: "#000000",
+  },
+  viewToggleText: {
+    fontSize: 14,
+    fontWeight: "600",
+    color: "#666",
+  },
+  viewToggleTextActive: {
+    color: "#FFFFFF",
   },
   calendarContainer: {
     marginHorizontal: 16,
@@ -428,6 +591,21 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: "#E5E5E5",
   },
+  dayNav: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingVertical: 24,
+    paddingHorizontal: 12,
+  },
+  dayNavArrow: {
+    width: 40,
+    height: 40,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  dayNavArrowText: { fontSize: 28, fontWeight: "300" },
+  dayNavLabel: { fontSize: 16, fontWeight: "700" },
   googleButton: {
     backgroundColor: "#FFFFFF",
     borderWidth: 1,
@@ -458,9 +636,25 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     alignItems: "center",
   },
+  eventInfo: { flexShrink: 1 },
   eventTitle: { fontSize: 16, fontWeight: "600" },
   eventRoommate: { fontSize: 13, color: "#777", marginTop: 4 },
+  eventRight: { flexDirection: "row", alignItems: "center", gap: 12 },
   eventColor: { width: 10, height: 10, borderRadius: 5 },
+  deleteButton: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: "#EDEDED",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  deleteButtonText: {
+    fontSize: 16,
+    lineHeight: 16,
+    color: "#666",
+    fontWeight: "700",
+  },
   emptyState: { padding: 20, backgroundColor: "#F7F7F7", borderRadius: 10 },
   emptyText: { textAlign: "center", color: "#777" },
   addButton: {
