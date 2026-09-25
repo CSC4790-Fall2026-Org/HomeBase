@@ -338,6 +338,23 @@ export default function HomeScreen() {
             </Text>
           </Pressable>
 
+                    <Pressable
+            style={styles.actionCard}
+            onPress={() => router.push("/chores")}
+          > 
+            <Text style={styles.actionEmoji}>
+              🧹
+            </Text>
+
+            <Text style={styles.actionTitle}>
+              Chores
+            </Text>
+
+            <Text style={styles.actionSubtitle}>
+              Keep track of housework
+            </Text>
+          </Pressable>
+
         </View>
       </View>
     </ScrollView>

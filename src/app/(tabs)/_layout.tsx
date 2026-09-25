@@ -27,6 +27,11 @@ export default function TabsLayout() {
         name="groupchat"
         options={{ title: "Group Chat" }}
       />
+
+        <Tabs.Screen
+        name="chores"
+        options={{ title: "Chores" }}
+      />
     </Tabs>
   );
 }
