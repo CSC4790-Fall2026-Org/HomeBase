@@ -1,56 +1,227 @@
-# Welcome to your Expo app 👋
+# HomeBase
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+HomeBase is a mobile household management application built with React Native and Expo. The application allows members of a household to manage shared household information and tasks in one place.
 
-## Get started
+## Technology Stack
 
-1. Install dependencies
+- Mobile App: React Native + Expo
+- Programming Language: JavaScript / JSX
+- IDE: IntelliJ IDEA / Visual Studio Code
+- Backend: Firebase
+- Database: Cloud Firestore
+- Authentication: Firebase Authentication
+- Version Control: Git + GitHub
+- UI Design/Prototyping: Figma
 
-   ```bash
-   npm install
-   ```
+## Branch for Evaluation
 
-2. Start the app
+The branch that should be used for evaluation is:
 
-   ```bash
-   npx expo start
-   ```
+`main`
 
-In the output, you'll find options to open the app in a
+Please use the `main` branch when examining and running the project.
 
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
+## Prerequisites
 
-You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
+The following are required to run HomeBase:
 
-## Get a fresh project
+- Node.js
+- npm
+- Expo
+- Expo Go on an iOS or Android device
 
-When you're ready, run:
+## Getting the Project
+
+Clone the repository:
 
 ```bash
-npm run reset-project
+git clone https://github.com/CSC4790-Fall2026-Org/HomeBase.git
 ```
 
-This command will move the starter code to the **app-example** directory and create a blank **app** directory where you can start developing.
+Navigate into the project directory:
 
-### Other setup steps
+```bash
+cd HomeBase
+```
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+Make sure you are using the `main` branch:
 
-## Learn more
+```bash
+git checkout main
+```
 
-To learn more about developing your project with Expo, look at the following resources:
+## Installing Dependencies
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+Install all project dependencies with:
 
-## Join the community
+```bash
+npm install
+```
 
-Join our community of developers creating universal apps.
+All required project dependencies are listed in `package.json`.
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+## Running the Application
+
+Start the Expo development server:
+
+```bash
+npx expo start --go
+```
+
+If the application does not load correctly because of an old Expo cache, use:
+
+```bash
+npx expo start --go -c
+```
+
+## Running on Expo Go
+
+1. Install Expo Go on an iOS or Android device.
+2. Run the Expo command from the project directory.
+3. Make sure the computer and mobile device are connected to the same network.
+4. Scan the QR code displayed by Expo.
+5. Open the HomeBase project in Expo Go.
+
+## Firebase
+
+HomeBase uses Firebase for backend services.
+
+### Firebase Authentication
+
+Firebase Authentication is used for:
+
+- Creating user accounts
+- Signing users in
+- Managing authenticated users
+
+### Cloud Firestore
+
+Cloud Firestore is used to store and synchronize household data, including:
+
+- User information
+- Houses
+- Household members
+- Grocery items
+- Notes
+- Calendar events
+- Chores
+- Chore completion history
+- Household messages
+
+The Firebase configuration is located in:
+
+`src/services/firebase.js`
+
+## Application Features
+
+### Authentication
+
+- User registration
+- User sign-in
+- Firebase Authentication
+
+### Households
+
+- Create a household
+- Join a household using an invite code
+- View household members
+
+### Groceries
+
+- Add grocery items
+- Organize grocery items
+- Mark items as completed
+- Delete items
+- Shared household grocery list
+
+### Notes
+
+- Create notes
+- Edit notes
+- Delete notes
+- Shared household notes
+
+### Calendar
+
+- Household calendar functionality
+- Shared household events
+
+### Chores
+
+- Create chores from a list of common chores
+- Create custom chores
+- Assign chores to household members
+- Set chore frequency
+- Mark chores as completed
+- View upcoming recurring chores
+- View chore completion history
+- Record who completed a chore and when
+
+## Basic Testing
+
+After launching the application, the following functionality can be tested:
+
+1. Create a new account or sign in with an existing account.
+2. Create or join a household.
+3. Verify that household information and members are displayed.
+4. Test the shared grocery list.
+5. Create, edit, and delete a note.
+6. Test the calendar.
+7. Open the Chores feature.
+8. Add a chore and assign it to a household member.
+9. Mark the chore as completed.
+10. Verify that the completed recurring chore moves to the Upcoming section.
+11. Verify that the chore completion appears in the History section.
+
+## Project Structure
+
+The main application code is located in:
+
+```text
+src/
+├── app/
+│   ├── _layout.tsx
+│   ├── index.tsx
+│   ├── house.tsx
+│   ├── chores.tsx
+│   ├── (auth)/
+│   └── (tabs)/
+├── context/
+│   └── AuthContext.jsx
+└── services/
+    └── firebase.js
+```
+
+## Troubleshooting
+
+If Expo is displaying an outdated version of the application, stop the Expo server and run:
+
+```bash
+npx expo start --go -c
+```
+
+If dependencies are missing, run:
+
+```bash
+npm install
+```
+
+Then restart Expo:
+
+```bash
+npx expo start --go
+```
+
+## Evaluation
+
+For evaluation, use the `main` branch of the GitHub repository.
+
+The expected startup process is:
+
+```bash
+git clone https://github.com/CSC4790-Fall2026-Org/HomeBase.git
+cd HomeBase
+git checkout main
+npm install
+npx expo start --go
+```
