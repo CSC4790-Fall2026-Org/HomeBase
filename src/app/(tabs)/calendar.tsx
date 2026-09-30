@@ -1,4 +1,7 @@
 import { router } from "expo-router";
+import * as DocumentPicker from "expo-document-picker";
+import * as FileSystem from "expo-file-system/legacy";
+
 import {
   addDoc,
   collection,
@@ -10,7 +13,9 @@ import {
   query,
   serverTimestamp,
 } from "firebase/firestore";
+
 import { useEffect, useState } from "react";
+
 import {
   ActivityIndicator,
   Alert,
@@ -24,10 +29,14 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { Calendar, CalendarProvider, WeekCalendar } from "react-native-calendars";
+
+import { Calendar } from "react-native-calendars";
 
 import { useAuth } from "@/context/AuthContext";
 import { db } from "@/services/firebase";
+
+import CalendarTimeGrid from "@/components/CalendarTimeGrid";
+import { parseICSFile } from "@/services/calendarImport";
 
 type Roommate = {
   id: string;
@@ -39,18 +48,88 @@ type CalendarEvent = {
   id: string;
   title: string;
   date: string;
+  startTime?: string;
+  endTime?: string;
+  location?: string;
+  allDay?: boolean;
   roommateId: string;
+  source?: "homebase" | "ics";
+  externalId?: string;
 };
 
 type ViewMode = "month" | "week" | "day";
 
-// Assigned to members in join order so colors stay stable.
-const PALETTE = ["#F4A6C1", "#A8D8EA", "#F6D98B", "#B7E4C7", "#D7B9F2", "#F2B79F"];
+// Colors are assigned in member join order.
+const PALETTE = [
+  "#F4A6C1",
+  "#A8D8EA",
+  "#F6D98B",
+  "#B7E4C7",
+  "#D7B9F2",
+  "#F2B79F",
+];
 
-// Alert.alert is a no-op on Expo web, so confirmations need a web-aware shim.
-function confirmAction(message: string): Promise<boolean> {
+// --------------------------------------------------
+// HELPERS
+// --------------------------------------------------
+
+function getTodayString(): string {
+  const date = new Date();
+
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+
+  return `${year}-${month}-${day}`;
+}
+
+function formatDayLabel(dateString: string): string {
+  const date = new Date(`${dateString}T12:00:00`);
+
+  return date.toLocaleDateString(undefined, {
+    weekday: "long",
+    month: "long",
+    day: "numeric",
+  });
+}
+
+function getWeekDates(dateString: string): string[] {
+  const date = new Date(`${dateString}T12:00:00`);
+
+  const sunday = new Date(date);
+
+  sunday.setDate(
+    date.getDate() - date.getDay()
+  );
+
+  return Array.from({ length: 7 }, (_, index) => {
+    const day = new Date(sunday);
+
+    day.setDate(
+      sunday.getDate() + index
+    );
+
+    const year = day.getFullYear();
+    const month = String(
+      day.getMonth() + 1
+    ).padStart(2, "0");
+    const dateNumber = String(
+      day.getDate()
+    ).padStart(2, "0");
+
+    return `${year}-${month}-${dateNumber}`;
+  });
+}
+
+// Alert.alert does not work as a normal confirmation dialog
+// on Expo web, so use window.confirm there.
+function confirmAction(
+  message: string
+): Promise<boolean> {
   if (Platform.OS === "web") {
-    return Promise.resolve(window.confirm(message));
+    return Promise.resolve(
+      window.confirm(message)
+    );
   }
 
   return new Promise((resolve) => {
@@ -58,55 +137,105 @@ function confirmAction(message: string): Promise<boolean> {
       "Are you sure?",
       message,
       [
-        { text: "Cancel", style: "cancel", onPress: () => resolve(false) },
-        { text: "Delete", style: "destructive", onPress: () => resolve(true) },
+        {
+          text: "Cancel",
+          style: "cancel",
+          onPress: () => resolve(false),
+        },
+        {
+          text: "Delete",
+          style: "destructive",
+          onPress: () => resolve(true),
+        },
       ],
-      { cancelable: true, onDismiss: () => resolve(false) }
+      {
+        cancelable: true,
+        onDismiss: () => resolve(false),
+      }
     );
   });
 }
 
-function formatDayLabel(dateString: string) {
-  const d = new Date(`${dateString}T00:00:00`);
-  return d.toLocaleDateString(undefined, {
-    weekday: "long",
-    month: "long",
-    day: "numeric",
-  });
-}
+// --------------------------------------------------
+// SCREEN
+// --------------------------------------------------
 
 export default function CalendarScreen() {
   const { user } = useAuth();
 
-  const today = new Date().toISOString().split("T")[0];
+  const today = getTodayString();
 
-  const [houseId, setHouseId] = useState<string | null>(null);
-  const [loadingHouse, setLoadingHouse] = useState(true);
+  const [houseId, setHouseId] =
+    useState<string | null>(null);
 
-  const [roommates, setRoommates] = useState<Roommate[]>([]);
-  const [events, setEvents] = useState<CalendarEvent[]>([]);
+  const [loadingHouse, setLoadingHouse] =
+    useState(true);
 
-  const [selectedDate, setSelectedDate] = useState(today);
-  const [viewMode, setViewMode] = useState<ViewMode>("month");
+  const [roommates, setRoommates] =
+    useState<Roommate[]>([]);
 
-  const [modalVisible, setModalVisible] = useState(false);
-  const [newEventTitle, setNewEventTitle] = useState("");
-  const [saving, setSaving] = useState(false);
+  const [events, setEvents] =
+    useState<CalendarEvent[]>([]);
 
-  // Find the user's house (same pattern as ChatScreen)
+  const [selectedDate, setSelectedDate] =
+    useState(today);
+
+  const [viewMode, setViewMode] =
+    useState<ViewMode>("month");
+
+  const [modalVisible, setModalVisible] =
+    useState(false);
+
+  const [newEventTitle, setNewEventTitle] =
+    useState("");
+
+  const [newEventDate, setNewEventDate] =
+    useState(today);
+
+  const [newEventStartTime, setNewEventStartTime] =
+    useState("09:00");
+
+  const [newEventEndTime, setNewEventEndTime] =
+    useState("10:00");
+
+  const [newEventLocation, setNewEventLocation] =
+    useState("");
+
+  const [saving, setSaving] =
+    useState(false);
+
+  const [importing, setImporting] =
+    useState(false);
+
+  // --------------------------------------------------
+  // FIND USER'S HOUSE
+  // --------------------------------------------------
+
   useEffect(() => {
     const loadHouse = async () => {
       if (!user) {
+        setHouseId(null);
         setLoadingHouse(false);
         return;
       }
 
       try {
-        const userDoc = await getDoc(doc(db, "users", user.uid));
+        const userDoc = await getDoc(
+          doc(db, "users", user.uid)
+        );
+
         const data = userDoc.data();
-        setHouseId(data?.houseId ?? null);
+
+        setHouseId(
+          data?.houseId ?? null
+        );
       } catch (error) {
-        console.error("LOAD HOUSE ERROR:", error);
+        console.error(
+          "LOAD HOUSE ERROR:",
+          error
+        );
+
+        setHouseId(null);
       } finally {
         setLoadingHouse(false);
       }
@@ -115,7 +244,10 @@ export default function CalendarScreen() {
     loadHouse();
   }, [user]);
 
-  // Live list of house members -> roommates with assigned colors
+  // --------------------------------------------------
+  // LIVE HOUSE MEMBERS
+  // --------------------------------------------------
+
   useEffect(() => {
     if (!houseId) {
       setRoommates([]);
@@ -123,33 +255,57 @@ export default function CalendarScreen() {
     }
 
     const membersQuery = query(
-      collection(db, "houses", houseId, "members"),
+      collection(
+        db,
+        "houses",
+        houseId,
+        "members"
+      ),
       orderBy("joinedAt", "asc")
     );
 
     const unsubscribe = onSnapshot(
       membersQuery,
       (snapshot) => {
-        const members: Roommate[] = snapshot.docs.map((memberDoc, index) => {
-          const data = memberDoc.data();
-          return {
-            id: memberDoc.id,
-            name: data.name || data.email?.split("@")[0] || "Member",
-            color: PALETTE[index % PALETTE.length],
-          };
-        });
+        const members: Roommate[] =
+          snapshot.docs.map(
+            (memberDoc, index) => {
+              const data =
+                memberDoc.data();
+
+              return {
+                id: memberDoc.id,
+
+                name:
+                  data.name ||
+                  data.email?.split("@")[0] ||
+                  "Member",
+
+                color:
+                  PALETTE[
+                    index % PALETTE.length
+                  ],
+              };
+            }
+          );
 
         setRoommates(members);
       },
       (error) => {
-        console.error("MEMBERS LISTENER ERROR:", error);
+        console.error(
+          "MEMBERS LISTENER ERROR:",
+          error
+        );
       }
     );
 
     return unsubscribe;
   }, [houseId]);
 
-  // Live list of house events
+  // --------------------------------------------------
+  // LIVE HOUSE EVENTS
+  // --------------------------------------------------
+
   useEffect(() => {
     if (!houseId) {
       setEvents([]);
@@ -157,103 +313,491 @@ export default function CalendarScreen() {
     }
 
     const eventsQuery = query(
-      collection(db, "houses", houseId, "events"),
+      collection(
+        db,
+        "houses",
+        houseId,
+        "events"
+      ),
       orderBy("date", "asc")
     );
 
     const unsubscribe = onSnapshot(
       eventsQuery,
       (snapshot) => {
-        const houseEvents: CalendarEvent[] = snapshot.docs.map((eventDoc) => ({
-          id: eventDoc.id,
-          ...(eventDoc.data() as Omit<CalendarEvent, "id">),
-        }));
+        const houseEvents: CalendarEvent[] =
+          snapshot.docs.map(
+            (eventDoc) => {
+              const data =
+                eventDoc.data();
+
+              return {
+                id: eventDoc.id,
+
+                title:
+                  data.title ||
+                  "Untitled Event",
+
+                date:
+                  data.date ||
+                  getTodayString(),
+
+                // These defaults keep older
+                // events compatible.
+                startTime:
+                  data.startTime ||
+                  "09:00",
+
+                endTime:
+                  data.endTime ||
+                  "10:00",
+
+                location:
+                  data.location || "",
+
+                allDay:
+                  data.allDay || false,
+
+                roommateId:
+                  data.roommateId || "",
+
+                source:
+                  data.source ||
+                  "homebase",
+
+                externalId:
+                  data.externalId,
+              };
+            }
+          );
 
         setEvents(houseEvents);
       },
       (error) => {
-        console.error("EVENTS LISTENER ERROR:", error);
+        console.error(
+          "EVENTS LISTENER ERROR:",
+          error
+        );
       }
     );
 
     return unsubscribe;
   }, [houseId]);
 
+  // --------------------------------------------------
+  // OPEN ADD EVENT MODAL
+  // --------------------------------------------------
+
+  const openAddEvent = () => {
+    setNewEventTitle("");
+    setNewEventDate(selectedDate);
+    setNewEventStartTime("09:00");
+    setNewEventEndTime("10:00");
+    setNewEventLocation("");
+    setModalVisible(true);
+  };
+
+  // --------------------------------------------------
+  // ADD HOMEBASE EVENT
+  // --------------------------------------------------
+
   const addEvent = async () => {
-    if (!user || !houseId || !newEventTitle.trim() || saving) {
+    if (
+      !user ||
+      !houseId ||
+      !newEventTitle.trim() ||
+      saving
+    ) {
+      return;
+    }
+
+    // Validate date.
+    if (
+      !/^\d{4}-\d{2}-\d{2}$/.test(
+        newEventDate
+      )
+    ) {
+      Alert.alert(
+        "Invalid date",
+        "Use the format YYYY-MM-DD."
+      );
+
+      return;
+    }
+
+    // Validate time format.
+    if (
+      !/^\d{2}:\d{2}$/.test(
+        newEventStartTime
+      ) ||
+      !/^\d{2}:\d{2}$/.test(
+        newEventEndTime
+      )
+    ) {
+      Alert.alert(
+        "Invalid time",
+        "Use the format HH:MM, such as 09:30."
+      );
+
+      return;
+    }
+
+    // Validate hour/minute values.
+    const [startHour, startMinute] =
+      newEventStartTime
+        .split(":")
+        .map(Number);
+
+    const [endHour, endMinute] =
+      newEventEndTime
+        .split(":")
+        .map(Number);
+
+    if (
+      startHour > 23 ||
+      startMinute > 59 ||
+      endHour > 23 ||
+      endMinute > 59
+    ) {
+      Alert.alert(
+        "Invalid time",
+        "Enter a valid time between 00:00 and 23:59."
+      );
+
+      return;
+    }
+
+    if (
+      newEventEndTime <=
+      newEventStartTime
+    ) {
+      Alert.alert(
+        "Invalid time",
+        "The end time must be after the start time."
+      );
+
       return;
     }
 
     try {
       setSaving(true);
 
-      // roommateId is always the signed-in user's own id —
-      // nobody can create an event "as" someone else.
-      await addDoc(collection(db, "houses", houseId, "events"), {
-        title: newEventTitle.trim(),
-        date: selectedDate,
-        roommateId: user.uid,
-        createdAt: serverTimestamp(),
-      });
+      await addDoc(
+        collection(
+          db,
+          "houses",
+          houseId,
+          "events"
+        ),
+        {
+          title:
+            newEventTitle.trim(),
+
+          date:
+            newEventDate,
+
+          startTime:
+            newEventStartTime,
+
+          endTime:
+            newEventEndTime,
+
+          location:
+            newEventLocation.trim(),
+
+          allDay: false,
+
+          // The event belongs to
+          // the roommate who created it.
+          roommateId:
+            user.uid,
+
+          source:
+            "homebase",
+
+          createdAt:
+            serverTimestamp(),
+        }
+      );
+
+      setModalVisible(false);
 
       setNewEventTitle("");
-      setModalVisible(false);
+      setNewEventDate(selectedDate);
+      setNewEventStartTime("09:00");
+      setNewEventEndTime("10:00");
+      setNewEventLocation("");
     } catch (error) {
-      console.error("ADD EVENT ERROR:", error);
+      console.error(
+        "ADD EVENT ERROR:",
+        error
+      );
+
+      Alert.alert(
+        "Error",
+        "Could not save the event."
+      );
     } finally {
       setSaving(false);
     }
   };
 
-  const deleteEvent = async (event: CalendarEvent) => {
-    if (!houseId) {
+  // --------------------------------------------------
+  // IMPORT .ICS CALENDAR
+  // --------------------------------------------------
+
+  const importCalendar = async () => {
+    if (
+      !user ||
+      !houseId ||
+      importing
+    ) {
       return;
     }
 
-    const confirmed = await confirmAction(
-      `Delete "${event.title}"? This can't be undone.`
-    );
+    try {
+      setImporting(true);
+
+      const result =
+        await DocumentPicker.getDocumentAsync({
+          type: [
+            "text/calendar",
+            "application/ics",
+            "*/*",
+          ],
+
+          copyToCacheDirectory: true,
+
+          multiple: false,
+        });
+
+      if (result.canceled) {
+        return;
+      }
+
+      const file =
+        result.assets?.[0];
+
+      if (!file) {
+        return;
+      }
+
+      const contents =
+        await FileSystem.readAsStringAsync(
+          file.uri
+        );
+
+      const importedEvents =
+        parseICSFile(contents);
+
+      if (
+        importedEvents.length === 0
+      ) {
+        Alert.alert(
+          "No events found",
+          "This calendar file did not contain any readable events."
+        );
+
+        return;
+      }
+
+      const eventsCollection =
+        collection(
+          db,
+          "houses",
+          houseId,
+          "events"
+        );
+
+      let importedCount = 0;
+
+      for (
+        const event of importedEvents
+      ) {
+        await addDoc(
+          eventsCollection,
+          {
+            title:
+              event.title,
+
+            date:
+              event.date,
+
+            startTime:
+              event.startTime,
+
+            endTime:
+              event.endTime,
+
+            location:
+              event.location || "",
+
+            allDay:
+              event.allDay || false,
+
+            // Imported events belong to
+            // the roommate who imported them.
+            roommateId:
+              user.uid,
+
+            source:
+              "ics",
+
+            externalId:
+              event.externalId,
+
+            createdAt:
+              serverTimestamp(),
+          }
+        );
+
+        importedCount++;
+      }
+
+      Alert.alert(
+        "Calendar imported",
+        `${importedCount} event${
+          importedCount === 1
+            ? ""
+            : "s"
+        } added to HomeBase.`
+      );
+    } catch (error) {
+      console.error(
+        "IMPORT CALENDAR ERROR:",
+        error
+      );
+
+      Alert.alert(
+        "Import failed",
+        "We couldn't read this calendar file."
+      );
+    } finally {
+      setImporting(false);
+    }
+  };
+
+  // --------------------------------------------------
+  // DELETE EVENT
+  // --------------------------------------------------
+
+  const deleteEvent = async (
+    event: CalendarEvent
+  ) => {
+    if (
+      !houseId ||
+      !user
+    ) {
+      return;
+    }
+
+    // Only the person who created the
+    // event can delete it.
+    if (
+      event.roommateId !==
+      user.uid
+    ) {
+      return;
+    }
+
+    const confirmed =
+      await confirmAction(
+        `Delete "${event.title}"? This can't be undone.`
+      );
 
     if (!confirmed) {
       return;
     }
 
     try {
-      await deleteDoc(doc(db, "houses", houseId, "events", event.id));
+      await deleteDoc(
+        doc(
+          db,
+          "houses",
+          houseId,
+          "events",
+          event.id
+        )
+      );
     } catch (error) {
-      console.error("DELETE EVENT ERROR:", error);
+      console.error(
+        "DELETE EVENT ERROR:",
+        error
+      );
+
+      Alert.alert(
+        "Error",
+        "Could not delete the event."
+      );
     }
   };
 
-  const shiftDay = (delta: number) => {
-    const d = new Date(`${selectedDate}T00:00:00`);
-    d.setDate(d.getDate() + delta);
-    setSelectedDate(d.toISOString().split("T")[0]);
+  // --------------------------------------------------
+  // CHANGE DAY
+  // --------------------------------------------------
+
+  const shiftDay = (
+    delta: number
+  ) => {
+    const date = new Date(
+      `${selectedDate}T12:00:00`
+    );
+
+    date.setDate(
+      date.getDate() + delta
+    );
+
+    const year =
+      date.getFullYear();
+
+    const month =
+      String(
+        date.getMonth() + 1
+      ).padStart(2, "0");
+
+    const day =
+      String(
+        date.getDate()
+      ).padStart(2, "0");
+
+    setSelectedDate(
+      `${year}-${month}-${day}`
+    );
   };
 
-  const selectedEvents = events.filter(
-    (event) => event.date === selectedDate
-  );
+  // --------------------------------------------------
+  // MONTH VIEW MARKERS
+  // --------------------------------------------------
 
-  const markedDates: Record<string, any> = {};
+  const markedDates: Record<
+    string,
+    any
+  > = {};
 
   events.forEach((event) => {
-    const roommate = roommates.find(
-      (roommate) => roommate.id === event.roommateId
-    );
+    const roommate =
+      roommates.find(
+        (roommate) =>
+          roommate.id ===
+          event.roommateId
+      );
 
     if (!roommate) {
       return;
     }
 
-    if (!markedDates[event.date]) {
+    if (
+      !markedDates[event.date]
+    ) {
       markedDates[event.date] = {
         marked: true,
         dots: [],
       };
     }
 
-    markedDates[event.date].dots.push({
+    markedDates[
+      event.date
+    ].dots.push({
       key: event.id,
       color: roommate.color,
     });
@@ -261,267 +805,739 @@ export default function CalendarScreen() {
 
   markedDates[selectedDate] = {
     ...markedDates[selectedDate],
+
     selected: true,
+
     selectedColor: "#000000",
   };
+
+  // --------------------------------------------------
+  // CALENDAR THEME
+  // --------------------------------------------------
 
   const calendarTheme = {
     todayTextColor: "#000000",
     arrowColor: "#000000",
-    textDayFontWeight: "500" as const,
-    textMonthFontWeight: "bold" as const,
-    textDayHeaderFontWeight: "600" as const,
+
+    textDayFontWeight:
+      "500" as const,
+
+    textMonthFontWeight:
+      "bold" as const,
+
+    textDayHeaderFontWeight:
+      "600" as const,
   };
+
+  // --------------------------------------------------
+  // LOADING
+  // --------------------------------------------------
 
   if (loadingHouse) {
     return (
-      <SafeAreaView style={styles.center}>
-        <ActivityIndicator size="large" />
+      <SafeAreaView
+        style={styles.center}
+      >
+        <ActivityIndicator
+          size="large"
+        />
       </SafeAreaView>
     );
   }
+
+  // --------------------------------------------------
+  // NO HOUSE
+  // --------------------------------------------------
 
   if (!houseId) {
     return (
-      <SafeAreaView style={styles.center}>
-        <Text style={styles.title}>No House Yet</Text>
-        <Text style={styles.emptyText}>
-          Join or create a house before using the shared calendar.
+      <SafeAreaView
+        style={styles.center}
+      >
+        <Text
+          style={styles.title}
+        >
+          No House Yet
+        </Text>
+
+        <Text
+          style={styles.emptyText}
+        >
+          Join or create a house before
+          using the shared calendar.
         </Text>
       </SafeAreaView>
     );
   }
 
+  // --------------------------------------------------
+  // MAIN CALENDAR
+  // --------------------------------------------------
+
   return (
-    <SafeAreaView style={styles.container}>
-      <ScrollView>
-        <View style={styles.header}>
-          <Pressable style={styles.backButton} onPress={() => router.back()}>
-            <Text style={styles.backButtonText}>‹</Text>
+    <SafeAreaView
+      style={styles.container}
+    >
+      <ScrollView
+        contentContainerStyle={
+          styles.scrollContent
+        }
+      >
+        {/* HEADER */}
+
+        <View
+          style={styles.header}
+        >
+          <Pressable
+            style={styles.backButton}
+            onPress={() =>
+              router.back()
+            }
+          >
+            <Text
+              style={
+                styles.backButtonText
+              }
+            >
+              ‹
+            </Text>
           </Pressable>
 
-          <Text style={styles.title}>Shared Calendar</Text>
+          <Text
+            style={styles.title}
+          >
+            Shared Calendar
+          </Text>
 
-          <View style={styles.placeholder} />
+          <View
+            style={styles.placeholder}
+          />
         </View>
 
-        <Text style={styles.subtitle}>
-          Keep track of everyone's schedule
+        <Text
+          style={styles.subtitle}
+        >
+          Keep track of everyone's
+          schedule
         </Text>
 
-        <View style={styles.viewToggle}>
-          {(["month", "week", "day"] as ViewMode[]).map((mode) => (
-            <Pressable
-              key={mode}
-              style={[
-                styles.viewToggleButton,
-                viewMode === mode && styles.viewToggleButtonActive,
-              ]}
-              onPress={() => setViewMode(mode)}
+        {/* ACTION BUTTONS */}
+
+        <View
+          style={styles.actionRow}
+        >
+          <Pressable
+            style={
+              styles.primaryButton
+            }
+            onPress={openAddEvent}
+          >
+            <Text
+              style={
+                styles.primaryButtonText
+              }
             >
+              + Add Event
+            </Text>
+          </Pressable>
+
+          <Pressable
+            style={
+              styles.secondaryButton
+            }
+            onPress={importCalendar}
+            disabled={importing}
+          >
+            {importing ? (
+              <ActivityIndicator
+                size="small"
+              />
+            ) : (
               <Text
-                style={[
-                  styles.viewToggleText,
-                  viewMode === mode && styles.viewToggleTextActive,
-                ]}
+                style={
+                  styles.secondaryButtonText
+                }
               >
-                {mode.charAt(0).toUpperCase() + mode.slice(1)}
+                + Import My Calendar
               </Text>
-            </Pressable>
-          ))}
+            )}
+          </Pressable>
         </View>
 
-        <View style={styles.calendarContainer}>
+        <Text
+          style={
+            styles.importHint
+          }
+        >
+          Import a .ics file from Google
+          Calendar, Outlook, Apple Calendar,
+          or another calendar app.
+        </Text>
+
+        {/* VIEW TOGGLE */}
+
+        <View
+          style={styles.viewToggle}
+        >
+          {(["month", "week", "day"] as const).map(
+            (mode) => (
+              <Pressable
+                key={mode}
+                style={[
+                  styles.viewToggleButton,
+                  viewMode === mode &&
+                    styles.viewToggleButtonActive,
+                ]}
+                onPress={() =>
+                  setViewMode(mode)
+                }
+              >
+                <Text
+                  style={[
+                    styles.viewToggleText,
+                    viewMode === mode &&
+                      styles.viewToggleTextActive,
+                  ]}
+                >
+                  {mode.charAt(0).toUpperCase() +
+                    mode.slice(1)}
+                </Text>
+              </Pressable>
+            )
+          )}
+        </View>
+
+        {/* CALENDAR */}
+
+        <View
+          style={
+            styles.calendarContainer
+          }
+        >
+          {/* MONTH VIEW */}
+
           {viewMode === "month" && (
             <Calendar
-              current={selectedDate}
-              onDayPress={(day) => setSelectedDate(day.dateString)}
+              current={
+                selectedDate
+              }
+              onDayPress={(day) => {
+                setSelectedDate(
+                  day.dateString
+                );
+              }}
               markingType="multi-dot"
-              markedDates={markedDates}
-              theme={calendarTheme}
+              markedDates={
+                markedDates
+              }
+              theme={
+                calendarTheme
+              }
             />
           )}
 
+          {/* WEEK VIEW */}
+
           {viewMode === "week" && (
-            <CalendarProvider
-              date={selectedDate}
-              onDateChanged={(date) => setSelectedDate(date)}
-            >
-              <WeekCalendar
-                firstDay={0}
-                markingType="multi-dot"
-                markedDates={markedDates}
-                theme={calendarTheme}
+            <>
+              <View
+                style={styles.weekHeader}
+              >
+                <Pressable
+                  style={
+                    styles.dayNavArrow
+                  }
+                  onPress={() =>
+                    shiftDay(-7)
+                  }
+                >
+                  <Text
+                    style={
+                      styles.dayNavArrowText
+                    }
+                  >
+                    ‹
+                  </Text>
+                </Pressable>
+
+                <Text
+                  style={
+                    styles.weekHeaderText
+                  }
+                >
+                  {formatDayLabel(
+                    getWeekDates(
+                      selectedDate
+                    )[0]
+                  )}{" "}
+                  –{" "}
+                  {formatDayLabel(
+                    getWeekDates(
+                      selectedDate
+                    )[6]
+                  )}
+                </Text>
+
+                <Pressable
+                  style={
+                    styles.dayNavArrow
+                  }
+                  onPress={() =>
+                    shiftDay(7)
+                  }
+                >
+                  <Text
+                    style={
+                      styles.dayNavArrowText
+                    }
+                  >
+                    ›
+                  </Text>
+                </Pressable>
+              </View>
+
+              <CalendarTimeGrid
+                dates={getWeekDates(
+                  selectedDate
+                )}
+                events={events}
+                roommates={
+                  roommates
+                }
+                currentUserId={
+                  user?.uid
+                }
+                onDeleteEvent={
+                  deleteEvent
+                }
               />
-            </CalendarProvider>
+            </>
           )}
 
-          {viewMode === "day" && (
-            <View style={styles.dayNav}>
-              <Pressable
-                style={styles.dayNavArrow}
-                onPress={() => shiftDay(-1)}
-              >
-                <Text style={styles.dayNavArrowText}>‹</Text>
-              </Pressable>
+          {/* DAY VIEW */}
 
-              <Pressable onPress={() => setSelectedDate(today)}>
-                <Text style={styles.dayNavLabel}>
-                  {formatDayLabel(selectedDate)}
+          {viewMode === "day" && (
+            <>
+              <View
+                style={
+                  styles.dayNav
+                }
+              >
+                <Pressable
+                  style={
+                    styles.dayNavArrow
+                  }
+                  onPress={() =>
+                    shiftDay(-1)
+                  }
+                >
+                  <Text
+                    style={
+                      styles.dayNavArrowText
+                    }
+                  >
+                    ‹
+                  </Text>
+                </Pressable>
+
+                <Pressable
+                  onPress={() =>
+                    setSelectedDate(
+                      today
+                    )
+                  }
+                >
+                  <Text
+                    style={
+                      styles.dayNavLabel
+                    }
+                  >
+                    {formatDayLabel(
+                      selectedDate
+                    )}
+                  </Text>
+                </Pressable>
+
+                <Pressable
+                  style={
+                    styles.dayNavArrow
+                  }
+                  onPress={() =>
+                    shiftDay(1)
+                  }
+                >
+                  <Text
+                    style={
+                      styles.dayNavArrowText
+                    }
+                  >
+                    ›
+                  </Text>
+                </Pressable>
+              </View>
+
+              <CalendarTimeGrid
+                dates={[
+                  selectedDate,
+                ]}
+                events={events}
+                roommates={
+                  roommates
+                }
+                currentUserId={
+                  user?.uid
+                }
+                onDeleteEvent={
+                  deleteEvent
+                }
+              />
+            </>
+          )}
+        </View>
+
+        {/* EVENT LIST */}
+
+        <View
+          style={styles.eventSection}
+        >
+          <Text
+            style={
+              styles.sectionTitle
+            }
+          >
+            Events
+          </Text>
+
+          {events.length === 0 ? (
+            <Text
+              style={
+                styles.noEventsText
+              }
+            >
+              No events yet. Add an event
+              or import your calendar.
+            </Text>
+          ) : (
+            events
+              .slice()
+              .sort((a, b) => {
+                if (
+                  a.date !== b.date
+                ) {
+                  return a.date.localeCompare(
+                    b.date
+                  );
+                }
+
+                return (
+                  (a.startTime ||
+                    "00:00").localeCompare(
+                    b.startTime ||
+                      "00:00"
+                  )
+                );
+              })
+              .map((event) => {
+                const roommate =
+                  roommates.find(
+                    (member) =>
+                      member.id ===
+                      event.roommateId
+                  );
+
+                const isOwner =
+                  event.roommateId ===
+                  user?.uid;
+
+                return (
+                  <View
+                    key={event.id}
+                    style={
+                      styles.eventCard
+                    }
+                  >
+                    <View
+                      style={[
+                        styles.eventColor,
+                        {
+                          backgroundColor:
+                            roommate?.color ||
+                            "#CCCCCC",
+                        },
+                      ]}
+                    />
+
+                    <View
+                      style={
+                        styles.eventInfo
+                      }
+                    >
+                      <Text
+                        style={
+                          styles.eventTitle
+                        }
+                      >
+                        {event.title}
+                      </Text>
+
+                      <Text
+                        style={
+                          styles.eventDetails
+                        }
+                      >
+                        {event.date}
+                        {" • "}
+                        {event.startTime ||
+                          "09:00"}
+                        {" – "}
+                        {event.endTime ||
+                          "10:00"}
+                      </Text>
+
+                      {event.location ? (
+                        <Text
+                          style={
+                            styles.eventDetails
+                          }
+                        >
+                          📍{" "}
+                          {event.location}
+                        </Text>
+                      ) : null}
+
+                      <Text
+                        style={
+                          styles.eventOwner
+                        }
+                      >
+                        {roommate?.name ||
+                          "Roommate"}
+                        {event.source ===
+                        "ics"
+                          ? " • Imported"
+                          : ""}
+                      </Text>
+                    </View>
+
+                    {isOwner && (
+                      <Pressable
+                        style={
+                          styles.deleteButton
+                        }
+                        onPress={() =>
+                          deleteEvent(
+                            event
+                          )
+                        }
+                      >
+                        <Text
+                          style={
+                            styles.deleteButtonText
+                          }
+                        >
+                          Delete
+                        </Text>
+                      </Pressable>
+                    )}
+                  </View>
+                );
+              })
+          )}
+        </View>
+      </ScrollView>
+
+      {/* ADD EVENT MODAL */}
+
+      <Modal
+        visible={modalVisible}
+        animationType="slide"
+        transparent
+        onRequestClose={() =>
+          setModalVisible(false)
+        }
+      >
+        <View
+          style={
+            styles.modalOverlay
+          }
+        >
+          <View
+            style={styles.modal}
+          >
+            <Text
+              style={
+                styles.modalTitle
+              }
+            >
+              Add Event
+            </Text>
+
+            <Text
+              style={
+                styles.inputLabel
+              }
+            >
+              Event Name
+            </Text>
+
+            <TextInput
+              style={styles.input}
+              value={
+                newEventTitle
+              }
+              onChangeText={
+                setNewEventTitle
+              }
+              placeholder="e.g. Roommate Dinner"
+              placeholderTextColor="#999"
+            />
+
+            <Text
+              style={
+                styles.inputLabel
+              }
+            >
+              Date
+            </Text>
+
+            <TextInput
+              style={styles.input}
+              value={
+                newEventDate
+              }
+              onChangeText={
+                setNewEventDate
+              }
+              placeholder="YYYY-MM-DD"
+              placeholderTextColor="#999"
+              autoCapitalize="none"
+            />
+
+            <View
+              style={
+                styles.timeRow
+              }
+            >
+              <View
+                style={
+                  styles.timeInputContainer
+                }
+              >
+                <Text
+                  style={
+                    styles.inputLabel
+                  }
+                >
+                  Start Time
+                </Text>
+
+                <TextInput
+                  style={styles.input}
+                  value={
+                    newEventStartTime
+                  }
+                  onChangeText={
+                    setNewEventStartTime
+                  }
+                  placeholder="09:00"
+                  placeholderTextColor="#999"
+                  keyboardType="numbers-and-punctuation"
+                />
+              </View>
+
+              <View
+                style={
+                  styles.timeInputContainer
+                }
+              >
+                <Text
+                  style={
+                    styles.inputLabel
+                  }
+                >
+                  End Time
+                </Text>
+
+                <TextInput
+                  style={styles.input}
+                  value={
+                    newEventEndTime
+                  }
+                  onChangeText={
+                    setNewEventEndTime
+                  }
+                  placeholder="10:00"
+                  placeholderTextColor="#999"
+                  keyboardType="numbers-and-punctuation"
+                />
+              </View>
+            </View>
+
+            <Text
+              style={
+                styles.inputLabel
+              }
+            >
+              Location
+            </Text>
+
+            <TextInput
+              style={styles.input}
+              value={
+                newEventLocation
+              }
+              onChangeText={
+                setNewEventLocation
+              }
+              placeholder="Optional"
+              placeholderTextColor="#999"
+            />
+
+            <View
+              style={
+                styles.modalButtonRow
+              }
+            >
+              <Pressable
+                style={
+                  styles.cancelButton
+                }
+                onPress={() =>
+                  setModalVisible(false)
+                }
+                disabled={saving}
+              >
+                <Text
+                  style={
+                    styles.cancelButtonText
+                  }
+                >
+                  Cancel
                 </Text>
               </Pressable>
 
               <Pressable
-                style={styles.dayNavArrow}
-                onPress={() => shiftDay(1)}
-              >
-                <Text style={styles.dayNavArrowText}>›</Text>
-              </Pressable>
-            </View>
-          )}
-        </View>
-
-        <Pressable
-          style={styles.googleButton}
-          onPress={() => alert("Google Calendar connection coming soon!")}
-        >
-          <Text style={styles.googleButtonText}>
-            + Connect My Google Calendar
-          </Text>
-        </Pressable>
-
-        <View style={styles.legendContainer}>
-          <Text style={styles.sectionTitle}>Roommates</Text>
-
-          <View style={styles.legend}>
-            {roommates.map((roommate) => (
-              <View key={roommate.id} style={styles.legendItem}>
-                <View
-                  style={[
-                    styles.colorCircle,
-                    { backgroundColor: roommate.color },
-                  ]}
-                />
-                <Text style={styles.legendText}>{roommate.name}</Text>
-              </View>
-            ))}
-          </View>
-        </View>
-
-        <View style={styles.eventsContainer}>
-          <Text style={styles.sectionTitle}>
-            {selectedDate === today
-              ? "Today's Events"
-              : `Events on ${selectedDate}`}
-          </Text>
-
-          {selectedEvents.length === 0 ? (
-            <View style={styles.emptyState}>
-              <Text style={styles.emptyText}>No events scheduled</Text>
-            </View>
-          ) : (
-            selectedEvents.map((event) => {
-              const roommate = roommates.find(
-                (roommate) => roommate.id === event.roommateId
-              );
-
-              if (!roommate) {
-                return null;
-              }
-
-              const isMine = event.roommateId === user?.uid;
-
-              return (
-                <View
-                  key={event.id}
-                  style={[
-                    styles.eventCard,
-                    { borderLeftColor: roommate.color },
-                  ]}
-                >
-                  <View style={styles.eventInfo}>
-                    <Text style={styles.eventTitle}>{event.title}</Text>
-                    <Text style={styles.eventRoommate}>
-                      {roommate.name}
-                    </Text>
-                  </View>
-
-                  <View style={styles.eventRight}>
-                    <View
-                      style={[
-                        styles.eventColor,
-                        { backgroundColor: roommate.color },
-                      ]}
-                    />
-
-                    {isMine && (
-                      <Pressable
-                        style={styles.deleteButton}
-                        onPress={() => deleteEvent(event)}
-                        hitSlop={8}
-                      >
-                        <Text style={styles.deleteButtonText}>×</Text>
-                      </Pressable>
-                    )}
-                  </View>
-                </View>
-              );
-            })
-          )}
-        </View>
-
-        <Pressable
-          style={styles.addButton}
-          onPress={() => setModalVisible(true)}
-        >
-          <Text style={styles.addButtonText}>+ Add Event</Text>
-        </Pressable>
-      </ScrollView>
-
-      <Modal
-        visible={modalVisible}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setModalVisible(false)}
-      >
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalCard}>
-            <Text style={styles.modalTitle}>New Event</Text>
-            <Text style={styles.modalSubtitle}>On {selectedDate}</Text>
-
-            <TextInput
-              value={newEventTitle}
-              onChangeText={setNewEventTitle}
-              placeholder="Event title"
-              placeholderTextColor="#999"
-              style={styles.modalInput}
-              autoFocus
-            />
-
-            <View style={styles.modalButtons}>
-              <Pressable
-                style={styles.modalCancel}
-                onPress={() => {
-                  setModalVisible(false);
-                  setNewEventTitle("");
-                }}
-              >
-                <Text style={styles.modalCancelText}>Cancel</Text>
-              </Pressable>
-
-              <Pressable
-                style={[
-                  styles.modalSave,
-                  (!newEventTitle.trim() || saving) &&
-                    styles.modalSaveDisabled,
-                ]}
+                style={
+                  styles.saveButton
+                }
                 onPress={addEvent}
-                disabled={!newEventTitle.trim() || saving}
+                disabled={
+                  saving ||
+                  !newEventTitle.trim()
+                }
               >
                 {saving ? (
-                  <ActivityIndicator color="#fff" />
+                  <ActivityIndicator
+                    color="#FFFFFF"
+                  />
                 ) : (
-                  <Text style={styles.modalSaveText}>Save</Text>
+                  <Text
+                    style={
+                      styles.saveButtonText
+                    }
+                  >
+                    Save Event
+                  </Text>
                 )}
               </Pressable>
             </View>
@@ -532,185 +1548,351 @@ export default function CalendarScreen() {
   );
 }
 
+// --------------------------------------------------
+// STYLES
+// --------------------------------------------------
+
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#FFFFFF" },
-  center: {
+  container: {
     flex: 1,
     backgroundColor: "#FFFFFF",
+  },
+
+  scrollContent: {
+    paddingBottom: 40,
+  },
+
+  center: {
+    flex: 1,
     alignItems: "center",
     justifyContent: "center",
+    backgroundColor: "#FFFFFF",
     padding: 24,
   },
+
   header: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
     paddingHorizontal: 20,
-    paddingTop: 20,
+    paddingTop: 16,
   },
-  backButton: { width: 40, height: 40, justifyContent: "center" },
-  backButtonText: { fontSize: 36, fontWeight: "300" },
-  placeholder: { width: 40 },
-  title: { fontSize: 26, fontWeight: "bold" },
-  subtitle: {
-    fontSize: 16,
-    color: "#666",
+
+  backButton: {
+    width: 42,
+    height: 42,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+
+  backButtonText: {
+    fontSize: 38,
+    fontWeight: "300",
+    color: "#000000",
+    lineHeight: 42,
+  },
+
+  placeholder: {
+    width: 42,
+  },
+
+  title: {
+    fontSize: 25,
+    fontWeight: "700",
+    color: "#000000",
     textAlign: "center",
-    marginTop: 6,
+  },
+
+  subtitle: {
+    fontSize: 14,
+    color: "#666666",
+    textAlign: "center",
+    marginTop: 4,
+    marginBottom: 18,
+  },
+
+  actionRow: {
+    flexDirection: "row",
+    gap: 10,
+    paddingHorizontal: 20,
+  },
+
+  primaryButton: {
+    flex: 1,
+    backgroundColor: "#000000",
+    borderRadius: 12,
+    paddingVertical: 13,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+
+  primaryButtonText: {
+    color: "#FFFFFF",
+    fontSize: 14,
+    fontWeight: "600",
+  },
+
+  secondaryButton: {
+    flex: 1,
+    backgroundColor: "#F3F3F3",
+    borderRadius: 12,
+    paddingVertical: 13,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+
+  secondaryButtonText: {
+    color: "#000000",
+    fontSize: 14,
+    fontWeight: "600",
+  },
+
+  importHint: {
+    fontSize: 12,
+    color: "#777777",
+    textAlign: "center",
+    marginHorizontal: 25,
+    marginTop: 8,
     marginBottom: 16,
   },
+
   viewToggle: {
     flexDirection: "row",
     marginHorizontal: 20,
     marginBottom: 16,
-    backgroundColor: "#F0F0EE",
+    backgroundColor: "#F1F1F1",
     borderRadius: 10,
-    padding: 4,
+    padding: 3,
   },
+
   viewToggleButton: {
     flex: 1,
-    paddingVertical: 8,
+    paddingVertical: 9,
     borderRadius: 8,
     alignItems: "center",
   },
+
   viewToggleButtonActive: {
-    backgroundColor: "#000000",
+    backgroundColor: "#FFFFFF",
   },
+
   viewToggleText: {
-    fontSize: 14,
-    fontWeight: "600",
-    color: "#666",
+    fontSize: 13,
+    color: "#666666",
+    fontWeight: "500",
   },
+
   viewToggleTextActive: {
-    color: "#FFFFFF",
+    color: "#000000",
+    fontWeight: "700",
   },
+
   calendarContainer: {
     marginHorizontal: 16,
-    borderRadius: 16,
-    overflow: "hidden",
-    borderWidth: 1,
-    borderColor: "#E5E5E5",
   },
+
+  weekHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 12,
+    paddingHorizontal: 4,
+  },
+
+  weekHeaderText: {
+    flex: 1,
+    textAlign: "center",
+    fontSize: 15,
+    fontWeight: "600",
+    color: "#000000",
+  },
+
   dayNav: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingVertical: 24,
-    paddingHorizontal: 12,
+    marginBottom: 12,
   },
+
   dayNavArrow: {
-    width: 40,
-    height: 40,
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: "#F3F3F3",
     alignItems: "center",
     justifyContent: "center",
   },
-  dayNavArrowText: { fontSize: 28, fontWeight: "300" },
-  dayNavLabel: { fontSize: 16, fontWeight: "700" },
-  googleButton: {
-    backgroundColor: "#FFFFFF",
-    borderWidth: 1,
-    borderColor: "#000000",
-    marginHorizontal: 20,
-    marginTop: 20,
-    padding: 14,
-    borderRadius: 10,
-    alignItems: "center",
+
+  dayNavArrowText: {
+    fontSize: 28,
+    color: "#000000",
+    lineHeight: 30,
   },
-  googleButtonText: { color: "#000000", fontSize: 15, fontWeight: "600" },
-  legendContainer: { paddingHorizontal: 20, marginTop: 24 },
-  sectionTitle: { fontSize: 20, fontWeight: "bold", marginBottom: 12 },
-  legend: { flexDirection: "row", flexWrap: "wrap", gap: 16 },
-  legendItem: { flexDirection: "row", alignItems: "center" },
-  colorCircle: { width: 12, height: 12, borderRadius: 6, marginRight: 6 },
-  legendText: { fontSize: 14 },
-  eventsContainer: { paddingHorizontal: 20, marginTop: 28 },
-  eventCard: {
-    minHeight: 65,
-    borderLeftWidth: 5,
-    borderRadius: 10,
-    backgroundColor: "#F7F7F7",
-    marginBottom: 10,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-  },
-  eventInfo: { flexShrink: 1 },
-  eventTitle: { fontSize: 16, fontWeight: "600" },
-  eventRoommate: { fontSize: 13, color: "#777", marginTop: 4 },
-  eventRight: { flexDirection: "row", alignItems: "center", gap: 12 },
-  eventColor: { width: 10, height: 10, borderRadius: 5 },
-  deleteButton: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
-    backgroundColor: "#EDEDED",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  deleteButtonText: {
+
+  dayNavLabel: {
     fontSize: 16,
-    lineHeight: 16,
-    color: "#666",
     fontWeight: "700",
+    color: "#000000",
   },
-  emptyState: { padding: 20, backgroundColor: "#F7F7F7", borderRadius: 10 },
-  emptyText: { textAlign: "center", color: "#777" },
-  addButton: {
-    backgroundColor: "#000",
+
+  eventSection: {
     marginHorizontal: 20,
     marginTop: 24,
-    marginBottom: 40,
-    padding: 15,
-    borderRadius: 10,
-    alignItems: "center",
   },
-  addButtonText: { color: "#FFF", fontSize: 16, fontWeight: "bold" },
+
+  sectionTitle: {
+    fontSize: 20,
+    fontWeight: "700",
+    color: "#000000",
+    marginBottom: 12,
+  },
+
+  noEventsText: {
+    fontSize: 14,
+    color: "#777777",
+    paddingVertical: 15,
+  },
+
+  eventCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "#F8F8F8",
+    borderRadius: 12,
+    marginBottom: 10,
+    padding: 12,
+  },
+
+  eventColor: {
+    width: 5,
+    alignSelf: "stretch",
+    borderRadius: 3,
+    marginRight: 12,
+  },
+
+  eventInfo: {
+    flex: 1,
+  },
+
+  eventTitle: {
+    fontSize: 15,
+    fontWeight: "700",
+    color: "#000000",
+    marginBottom: 4,
+  },
+
+  eventDetails: {
+    fontSize: 12,
+    color: "#666666",
+    marginTop: 2,
+  },
+
+  eventOwner: {
+    fontSize: 12,
+    color: "#888888",
+    marginTop: 4,
+  },
+
+  deleteButton: {
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    marginLeft: 8,
+  },
+
+  deleteButtonText: {
+    color: "#C0392B",
+    fontSize: 12,
+    fontWeight: "600",
+  },
+
+  emptyText: {
+    fontSize: 15,
+    color: "#666666",
+    textAlign: "center",
+    marginTop: 10,
+    maxWidth: 300,
+  },
+
   modalOverlay: {
     flex: 1,
-    backgroundColor: "rgba(0,0,0,0.4)",
-    justifyContent: "center",
-    padding: 24,
-  },
-  modalCard: {
-    backgroundColor: "#FFFFFF",
-    borderRadius: 16,
-    padding: 20,
-  },
-  modalTitle: { fontSize: 20, fontWeight: "700" },
-  modalSubtitle: { fontSize: 14, color: "#777", marginTop: 4, marginBottom: 16 },
-  modalInput: {
-    height: 50,
-    borderWidth: 1,
-    borderColor: "#DDD",
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    fontSize: 16,
-    color: "#111",
-    backgroundColor: "#FAFAFA",
-  },
-  modalButtons: {
-    flexDirection: "row",
+    backgroundColor: "rgba(0, 0, 0, 0.4)",
     justifyContent: "flex-end",
+  },
+
+  modal: {
+    backgroundColor: "#FFFFFF",
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    padding: 24,
+    paddingBottom: 35,
+  },
+
+  modalTitle: {
+    fontSize: 24,
+    fontWeight: "700",
+    color: "#000000",
+    marginBottom: 20,
+  },
+
+  inputLabel: {
+    fontSize: 13,
+    fontWeight: "600",
+    color: "#333333",
+    marginBottom: 6,
+  },
+
+  input: {
+    borderWidth: 1,
+    borderColor: "#DDDDDD",
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 11,
+    fontSize: 14,
+    color: "#000000",
+    marginBottom: 14,
+    backgroundColor: "#FFFFFF",
+  },
+
+  timeRow: {
+    flexDirection: "row",
     gap: 10,
-    marginTop: 18,
   },
-  modalCancel: {
-    paddingVertical: 12,
-    paddingHorizontal: 16,
-    borderRadius: 10,
+
+  timeInputContainer: {
+    flex: 1,
   },
-  modalCancelText: { color: "#666", fontWeight: "600" },
-  modalSave: {
-    backgroundColor: "#111",
-    paddingVertical: 12,
-    paddingHorizontal: 20,
+
+  modalButtonRow: {
+    flexDirection: "row",
+    gap: 10,
+    marginTop: 6,
+  },
+
+  cancelButton: {
+    flex: 1,
+    backgroundColor: "#F1F1F1",
     borderRadius: 10,
+    paddingVertical: 13,
+    alignItems: "center",
+  },
+
+  cancelButtonText: {
+    color: "#000000",
+    fontSize: 14,
+    fontWeight: "600",
+  },
+
+  saveButton: {
+    flex: 1,
+    backgroundColor: "#000000",
+    borderRadius: 10,
+    paddingVertical: 13,
     alignItems: "center",
     justifyContent: "center",
-    minWidth: 80,
   },
-  modalSaveDisabled: { opacity: 0.4 },
-  modalSaveText: { color: "#fff", fontWeight: "700" },
+
+  saveButtonText: {
+    color: "#FFFFFF",
+    fontSize: 14,
+    fontWeight: "600",
+  },
 });
