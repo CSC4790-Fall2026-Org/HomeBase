@@ -4,6 +4,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from "react-native";
 
@@ -36,7 +37,10 @@ const START_HOUR = 7;
 const END_HOUR = 24;
 const HOUR_HEIGHT = 70;
 const TIME_COLUMN_WIDTH = 58;
-const DAY_WIDTH = 150;
+const WEEK_DAY_WIDTH = 150;
+// Leaves room for the calendar's own horizontal margins (see
+// CalendarScreen's calendarContainer, which has marginHorizontal: 16).
+const CONTAINER_HORIZONTAL_PADDING = 32;
 
 const TOTAL_HEIGHT =
   (END_HOUR - START_HOUR) * HOUR_HEIGHT;
@@ -87,6 +91,20 @@ export default function CalendarTimeGrid({
   currentUserId,
   onDeleteEvent,
 }: CalendarTimeGridProps) {
+  const { width: windowWidth } = useWindowDimensions();
+
+  const isSingleDay = dates.length === 1;
+
+  // Week view keeps a fixed per-day width so the row is wider than the
+  // screen and scrolls horizontally. Day view instead fills whatever
+  // width is left next to the time gutter, so there's no dead space.
+  const dayWidth = isSingleDay
+    ? Math.max(
+        windowWidth - TIME_COLUMN_WIDTH - CONTAINER_HORIZONTAL_PADDING,
+        0
+      )
+    : WEEK_DAY_WIDTH;
+
   const visibleEvents = useMemo(() => {
     return events.filter((event) =>
       dates.includes(event.date)
@@ -97,10 +115,11 @@ export default function CalendarTimeGrid({
     <View style={styles.container}>
       <ScrollView
         horizontal
-        showsHorizontalScrollIndicator
+        scrollEnabled={!isSingleDay}
+        showsHorizontalScrollIndicator={!isSingleDay}
         nestedScrollEnabled
       >
-        <View>
+        <View style={isSingleDay ? { width: "100%" } : undefined}>
           {/* Day headers */}
           <View style={styles.headerRow}>
             <View
@@ -121,7 +140,7 @@ export default function CalendarTimeGrid({
                   style={[
                     styles.dayHeader,
                     {
-                      width: DAY_WIDTH,
+                      width: dayWidth,
                     },
                     isToday(date) &&
                       styles.todayHeader,
@@ -214,7 +233,7 @@ export default function CalendarTimeGrid({
                     style={[
                       styles.dayColumn,
                       {
-                        width: DAY_WIDTH,
+                        width: dayWidth,
                         height: TOTAL_HEIGHT,
                       },
                     ]}
