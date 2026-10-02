@@ -1,6 +1,13 @@
 import { router } from "expo-router";
 import * as DocumentPicker from "expo-document-picker";
 import * as FileSystem from "expo-file-system/legacy";
+import * as Google from "expo-auth-session/providers/google";
+import * as WebBrowser from "expo-web-browser";
+import { makeRedirectUri } from "expo-auth-session";
+
+import { fetchGoogleCalendarEvents } from "@/services/googleCalendar";
+
+WebBrowser.maybeCompleteAuthSession();
 
 import {
   addDoc,
@@ -164,6 +171,14 @@ export default function CalendarScreen() {
   const { user } = useAuth();
 
   const today = getTodayString();
+
+  const [connectingGoogle, setConnectingGoogle] = useState(false);
+
+  const [request, response, promptAsync] = Google.useAuthRequest({
+    clientId: process.env.EXPO_PUBLIC_GOOGLE_CLIENT_ID,
+    redirectUri: makeRedirectUri(),
+    scopes: ["https://www.googleapis.com/auth/calendar.readonly"],
+  });
 
   const [houseId, setHouseId] =
     useState<string | null>(null);
@@ -545,6 +560,67 @@ export default function CalendarScreen() {
   // --------------------------------------------------
   // IMPORT .ICS CALENDAR
   // --------------------------------------------------
+
+  const importGoogleEvents = async (accessToken: string) => {
+    if (!user || !houseId) return;
+
+    try {
+      setConnectingGoogle(true);
+
+      const googleEvents = await fetchGoogleCalendarEvents(accessToken);
+
+      if (googleEvents.length === 0) {
+        Alert.alert("No events found", "Nothing to import from this date range.");
+        return;
+      }
+
+      // Skip anything already imported, so re-connecting doesn't duplicate events.
+      const alreadyImported = new Set(
+        events.filter((e) => e.externalId).map((e) => e.externalId)
+      );
+
+      const eventsCollection = collection(db, "houses", houseId, "events");
+      let importedCount = 0;
+
+      for (const event of googleEvents) {
+        if (alreadyImported.has(event.externalId)) continue;
+
+        await addDoc(eventsCollection, {
+          title: event.title,
+          date: event.date,
+          startTime: event.startTime,
+          endTime: event.endTime,
+          location: event.location || "",
+          allDay: event.allDay || false,
+          // Attributed to whoever connected their account — same rule as
+          // .ics imports and manually created events.
+          roommateId: user.uid,
+          source: "google",
+          externalId: event.externalId,
+          createdAt: serverTimestamp(),
+        });
+
+        importedCount++;
+      }
+
+      Alert.alert(
+        "Google Calendar connected",
+        `${importedCount} new event${importedCount === 1 ? "" : "s"} added.`
+      );
+    } catch (error) {
+      console.error("GOOGLE IMPORT ERROR:", error);
+      Alert.alert("Import failed", "We couldn't import your Google Calendar.");
+    } finally {
+      setConnectingGoogle(false);
+    }
+  };
+
+  useEffect(() => {
+    if (response?.type === "success" && response.authentication?.accessToken) {
+      importGoogleEvents(response.authentication.accessToken);
+    }
+  }, [response]);
+
 
   const importCalendar = async () => {
     if (
@@ -942,27 +1018,21 @@ export default function CalendarScreen() {
           </Pressable>
 
           <Pressable
-            style={
-              styles.secondaryButton
-            }
-            onPress={importCalendar}
-            disabled={importing}
-          >
-            {importing ? (
-              <ActivityIndicator
-                size="small"
-              />
+            style={styles.secondaryButton}
+            onPress={() => promptAsync()}
+            disabled={!request || connectingGoogle}
+            >
+            {connectingGoogle ? (
+            <ActivityIndicator size="small" />
             ) : (
-              <Text
-                style={
-                  styles.secondaryButtonText
-                }
-              >
-                + Import My Calendar
-              </Text>
+            <Text style={styles.secondaryButtonText}>
+            + Connect Google Calendar
+            </Text>
             )}
-          </Pressable>
+            </Pressable>
         </View>
+
+
 
         <Text
           style={
