@@ -355,6 +355,23 @@ export default function HomeScreen() {
             </Text>
           </Pressable>
 
+          <Pressable
+             style={styles.actionCard}
+             onPress={() => router.push("/expenses")}
+          >
+             <Text style={styles.actionEmoji}>
+             💵
+             </Text>
+
+             <Text style={styles.actionTitle}>
+                Expense Tracking
+             </Text>
+
+             <Text style={styles.actionSubtitle}>
+                Log shared expenses
+             </Text>
+          </Pressable>
+
         </View>
       </View>
     </ScrollView>

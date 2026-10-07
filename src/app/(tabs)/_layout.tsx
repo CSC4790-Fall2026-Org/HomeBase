@@ -32,6 +32,10 @@ export default function TabsLayout() {
         name="chores"
         options={{ title: "Chores" }}
       />
+        <Tabs.Screen
+        name="expenses"
+        options={{ title: "Expense Tracking" }}
+       />
     </Tabs>
   );
 }
