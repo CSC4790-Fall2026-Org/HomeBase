@@ -1327,7 +1327,7 @@ const styles = StyleSheet.create({
   },
 
   addButton: {
-    backgroundColor: "#111",
+    backgroundColor: "#E3D9FF",
     minWidth: 118,
     minHeight: 54,
     paddingHorizontal: 16,
@@ -1337,18 +1337,9 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
 
-  addButtonPlus: {
-    color: "#fff",
-    fontSize: 22,
-    fontWeight: "400",
-    lineHeight: 23,
-  },
+  addButtonPlus: { color: "#4A4458", fontSize: 22, lineHeight: 23 },
+  addButtonText: { color: "#4A4458", fontSize: 13, fontWeight: "700" },
 
-  addButtonText: {
-    color: "#fff",
-    fontSize: 13,
-    fontWeight: "700",
-  },
 
   sectionHeaderRow: {
     flexDirection: "row",
@@ -1367,13 +1358,13 @@ const styles = StyleSheet.create({
     minWidth: 27,
     height: 27,
     borderRadius: 14,
-    backgroundColor: "#111",
+    backgroundColor: "#F9DCE9",
     alignItems: "center",
     justifyContent: "center",
   },
 
   countText: {
-    color: "#fff",
+    color: "#A55378",
     fontSize: 13,
     fontWeight: "700",
   },
@@ -1497,14 +1488,14 @@ const styles = StyleSheet.create({
   },
 
   doneButton: {
-    backgroundColor: "#111",
+    backgroundColor: "#DDF3E4",
     paddingHorizontal: 14,
     paddingVertical: 11,
     borderRadius: 12,
   },
 
   doneButtonText: {
-    color: "#fff",
+    color: "#3D805A",
     fontWeight: "700",
   },
 
@@ -1748,18 +1739,13 @@ const styles = StyleSheet.create({
     gap: 8,
   },
 
-  frequencyOption: {
-    backgroundColor: "#fff",
-    borderRadius: 12,
-    paddingHorizontal: 13,
-    paddingVertical: 11,
-    marginBottom: 2,
-  },
-
   frequencyOptionSelected: {
-    backgroundColor: "#111",
+    backgroundColor: "#E8F2FF",
   },
 
+  frequencyTextSelected: {
+    color: "#1766B7",
+  },
   frequencyText: {
     color: "#555",
     fontSize: 13,
@@ -1770,15 +1756,12 @@ const styles = StyleSheet.create({
     color: "#fff",
   },
 
-  assignOption: {
-    backgroundColor: "#fff",
-    borderRadius: 13,
-    padding: 15,
-    marginBottom: 8,
+  assignOptionSelected: {
+    backgroundColor: "#F9DCE9",
   },
 
-  assignOptionSelected: {
-    backgroundColor: "#111",
+  assignTextSelected: {
+    color: "#A55378",
   },
 
   assignText: {

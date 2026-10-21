@@ -1,28 +1,28 @@
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import {
-    addDoc,
-    collection,
-    deleteDoc,
-    doc,
-    getDoc,
-    onSnapshot,
-    orderBy,
-    query,
-    updateDoc,
+  addDoc,
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  onSnapshot,
+  orderBy,
+  query,
+  updateDoc,
 } from "firebase/firestore";
 import { useEffect, useState } from "react";
 import {
-    ActivityIndicator,
-    Alert,
-    KeyboardAvoidingView,
-    Platform,
-    Pressable,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TextInput,
-    View,
+  ActivityIndicator,
+  Alert,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -39,6 +39,25 @@ type GroceryItem = {
 
 const categories = ["Groceries", "Other"] as const;
 
+// Theme tokens matched to the Expenses / Chores / Notes screens
+const COLORS = {
+  background: "#FBF9F6",
+  card: "#FFFFFF",
+  title: "#14131A",
+  subtitle: "#7D7B86",
+  muted: "#A3A1AB",
+  lavender: "#E3DAFC",
+  lavenderText: "#2E2A44",
+  accent: "#7566D9",
+  skyBlue: "#D6EAFB",
+  skyBlueText: "#1F4F7A",
+  mint: "#DDF2E3",
+  mintText: "#2F7D4F",
+  badgeBg: "#F8D9E6",
+  badgeText: "#A8416B",
+  chip: "#EFECE7",
+};
+
 export default function GroceriesScreen() {
   const { user } = useAuth();
 
@@ -46,7 +65,7 @@ export default function GroceriesScreen() {
   const [items, setItems] = useState<GroceryItem[]>([]);
   const [newItem, setNewItem] = useState("");
   const [selectedCategory, setSelectedCategory] =
-    useState<(typeof categories)[number]>("Groceries");
+      useState<(typeof categories)[number]>("Groceries");
   const [loading, setLoading] = useState(true);
   const [adding, setAdding] = useState(false);
 
@@ -82,42 +101,31 @@ export default function GroceriesScreen() {
       return;
     }
 
-    const groceriesRef = collection(
-      db,
-      "houses",
-      houseId,
-      "groceries"
-    );
+    const groceriesRef = collection(db, "houses", houseId, "groceries");
 
-    const groceriesQuery = query(
-      groceriesRef,
-      orderBy("createdAt", "desc")
-    );
+    const groceriesQuery = query(groceriesRef, orderBy("createdAt", "desc"));
 
     const unsubscribe = onSnapshot(
-      groceriesQuery,
-      (snapshot) => {
-        const groceryItems: GroceryItem[] = snapshot.docs.map((item) => {
-          const data = item.data();
+        groceriesQuery,
+        (snapshot) => {
+          const groceryItems: GroceryItem[] = snapshot.docs.map((item) => {
+            const data = item.data();
 
-          return {
-            id: item.id,
-            name: data.name ?? "",
-            category: data.category ?? "Groceries",
-            completed: data.completed ?? false,
-            createdAt: data.createdAt ?? 0,
-          };
-        });
+            return {
+              id: item.id,
+              name: data.name ?? "",
+              category: data.category ?? "Groceries",
+              completed: data.completed ?? false,
+              createdAt: data.createdAt ?? 0,
+            };
+          });
 
-        setItems(groceryItems);
-      },
-      (error) => {
-        console.error("GROCERIES LISTENER ERROR:", error);
-        Alert.alert(
-          "Error",
-          "Could not load the shared grocery list."
-        );
-      }
+          setItems(groceryItems);
+        },
+        (error) => {
+          console.error("GROCERIES LISTENER ERROR:", error);
+          Alert.alert("Error", "Could not load the shared grocery list.");
+        }
     );
 
     return unsubscribe;
@@ -132,8 +140,8 @@ export default function GroceriesScreen() {
 
     if (!houseId || !user) {
       Alert.alert(
-        "No house",
-        "You need to be part of a house before adding groceries."
+          "No house",
+          "You need to be part of a house before adding groceries."
       );
       return;
     }
@@ -141,24 +149,18 @@ export default function GroceriesScreen() {
     setAdding(true);
 
     try {
-      await addDoc(
-        collection(db, "houses", houseId, "groceries"),
-        {
-          name: trimmedItem,
-          category: selectedCategory,
-          completed: false,
-          createdAt: Date.now(),
-          createdBy: user.uid,
-        }
-      );
+      await addDoc(collection(db, "houses", houseId, "groceries"), {
+        name: trimmedItem,
+        category: selectedCategory,
+        completed: false,
+        createdAt: Date.now(),
+        createdBy: user.uid,
+      });
 
       setNewItem("");
     } catch (error) {
       console.error("ADD GROCERY ERROR:", error);
-      Alert.alert(
-        "Error",
-        "Could not add this item to the shared grocery list."
-      );
+      Alert.alert("Error", "Could not add this item to the shared grocery list.");
     } finally {
       setAdding(false);
     }
@@ -168,12 +170,9 @@ export default function GroceriesScreen() {
     if (!houseId) return;
 
     try {
-      await updateDoc(
-        doc(db, "houses", houseId, "groceries", item.id),
-        {
-          completed: !item.completed,
-        }
-      );
+      await updateDoc(doc(db, "houses", houseId, "groceries", item.id), {
+        completed: !item.completed,
+      });
     } catch (error) {
       console.error("TOGGLE GROCERY ERROR:", error);
       Alert.alert("Error", "Could not update this item.");
@@ -184,9 +183,7 @@ export default function GroceriesScreen() {
     if (!houseId) return;
 
     try {
-      await deleteDoc(
-        doc(db, "houses", houseId, "groceries", item.id)
-      );
+      await deleteDoc(doc(db, "houses", houseId, "groceries", item.id));
     } catch (error) {
       console.error("DELETE GROCERY ERROR:", error);
       Alert.alert("Error", "Could not delete this item.");
@@ -195,237 +192,209 @@ export default function GroceriesScreen() {
 
   const confirmDelete = (item: GroceryItem) => {
     Alert.alert(
-      "Delete item?",
-      `Remove "${item.name}" from the shared grocery list?`,
-      [
-        {
-          text: "Cancel",
-          style: "cancel",
-        },
-        {
-          text: "Delete",
-          style: "destructive",
-          onPress: () => deleteItem(item),
-        },
-      ]
+        "Delete item?",
+        `Remove "${item.name}" from the shared grocery list?`,
+        [
+          { text: "Cancel", style: "cancel" },
+          {
+            text: "Delete",
+            style: "destructive",
+            onPress: () => deleteItem(item),
+          },
+        ]
     );
   };
 
-  const groceryItems = items.filter(
-    (item) => item.category === "Groceries"
-  );
-
-  const otherItems = items.filter(
-    (item) => item.category === "Other"
-  );
+  const groceryItems = items.filter((item) => item.category === "Groceries");
+  const otherItems = items.filter((item) => item.category === "Other");
 
   const renderItem = (item: GroceryItem) => (
-    <View key={item.id} style={styles.itemCard}>
-      <Pressable
-        style={styles.itemMain}
-        onPress={() => toggleItem(item)}
-      >
-        <View
-          style={[
-            styles.checkbox,
-            item.completed && styles.checkboxCompleted,
-          ]}
-        >
-          {item.completed && (
-            <Ionicons name="checkmark" size={16} color="#FFFFFF" />
-          )}
-        </View>
+      <View key={item.id} style={styles.itemCard}>
+        <Pressable style={styles.itemMain} onPress={() => toggleItem(item)}>
+          <View
+              style={[styles.checkbox, item.completed && styles.checkboxCompleted]}
+          >
+            {item.completed && (
+                <Ionicons name="checkmark" size={18} color={COLORS.mintText} />
+            )}
+          </View>
 
-        <Text
-          style={[
-            styles.itemText,
-            item.completed && styles.itemTextCompleted,
-          ]}
-        >
-          {item.name}
-        </Text>
-      </Pressable>
+          <Text
+              style={[styles.itemText, item.completed && styles.itemTextCompleted]}
+          >
+            {item.name}
+          </Text>
+        </Pressable>
 
-      <Pressable
-        style={styles.deleteButton}
-        onPress={() => confirmDelete(item)}
-        hitSlop={8}
-      >
-        <Ionicons name="trash-outline" size={20} color="#777777" />
-      </Pressable>
-    </View>
+        <Pressable
+            style={styles.deleteButton}
+            onPress={() => confirmDelete(item)}
+            hitSlop={8}
+        >
+          <Ionicons name="trash-outline" size={20} color={COLORS.muted} />
+        </Pressable>
+      </View>
   );
 
-  const renderSection = (
-    title: string,
-    sectionItems: GroceryItem[]
-  ) => {
+  const renderSection = (title: string, sectionItems: GroceryItem[]) => {
     if (sectionItems.length === 0) {
       return null;
     }
 
     return (
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>{title}</Text>
+        <View style={styles.section}>
+          <View style={styles.sectionRow}>
+            <Text style={styles.sectionTitle}>{title}</Text>
+            <View style={styles.badge}>
+              <Text style={styles.badgeText}>{sectionItems.length}</Text>
+            </View>
+          </View>
 
-        {sectionItems.map(renderItem)}
-      </View>
+          {sectionItems.map(renderItem)}
+        </View>
     );
   };
 
   if (loading) {
     return (
-      <SafeAreaView style={styles.safeArea}>
-        <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" />
-        </View>
-      </SafeAreaView>
+        <SafeAreaView style={styles.safeArea}>
+          <View style={styles.loadingContainer}>
+            <ActivityIndicator size="large" color={COLORS.accent} />
+          </View>
+        </SafeAreaView>
     );
   }
 
   if (!user) {
     return (
-      <SafeAreaView style={styles.safeArea}>
-        <View style={styles.emptyContainer}>
-          <Text style={styles.emptyTitle}>Sign in to use Groceries</Text>
-          <Text style={styles.emptyText}>
-            Your shared grocery list will appear here.
-          </Text>
-        </View>
-      </SafeAreaView>
+        <SafeAreaView style={styles.safeArea}>
+          <View style={styles.emptyContainer}>
+            <Text style={styles.emptyTitle}>Sign in to use Groceries</Text>
+            <Text style={styles.emptyText}>
+              Your shared grocery list will appear here.
+            </Text>
+          </View>
+        </SafeAreaView>
     );
   }
 
   if (!houseId) {
     return (
-      <SafeAreaView style={styles.safeArea}>
-        <View style={styles.emptyContainer}>
-          <Text style={styles.emptyTitle}>No house yet</Text>
-          <Text style={styles.emptyText}>
-            Join or create a house to start a shared grocery list.
-          </Text>
-
-          <Pressable
-            style={styles.houseButton}
-            onPress={() => router.push("/house")}
-          >
-            <Text style={styles.houseButtonText}>
-              Set Up Your House
+        <SafeAreaView style={styles.safeArea}>
+          <View style={styles.emptyContainer}>
+            <Text style={styles.emptyTitle}>No house yet</Text>
+            <Text style={styles.emptyText}>
+              Join or create a house to start a shared grocery list.
             </Text>
-          </Pressable>
-        </View>
-      </SafeAreaView>
+
+            <Pressable
+                style={({ pressed }) => [
+                  styles.houseButton,
+                  pressed && styles.pressed,
+                ]}
+                onPress={() => router.push("/house")}
+            >
+              <Text style={styles.houseButtonText}>Set Up Your House</Text>
+            </Pressable>
+          </View>
+        </SafeAreaView>
     );
   }
 
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <KeyboardAvoidingView
-        style={styles.container}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-      >
-        <View style={styles.header}>
-          <View>
-            <Text style={styles.title}>Groceries</Text>
-            <Text style={styles.subtitle}>
-              Shared with everyone in your house
-            </Text>
-          </View>
-        </View>
-
-        <View style={styles.inputCard}>
-          <TextInput
-            style={styles.input}
-            placeholder="Add an item..."
-            placeholderTextColor="#999999"
-            value={newItem}
-            onChangeText={setNewItem}
-            onSubmitEditing={addItem}
-            returnKeyType="done"
-          />
-
-          <Pressable
-            style={[
-              styles.addButton,
-              adding && styles.addButtonDisabled,
-            ]}
-            onPress={addItem}
-            disabled={adding}
-          >
-            {adding ? (
-              <ActivityIndicator size="small" color="#FFFFFF" />
-            ) : (
-              <Ionicons name="add" size={24} color="#FFFFFF" />
-            )}
-          </Pressable>
-        </View>
-
-        <View style={styles.categoryRow}>
-          {categories.map((category) => {
-            const selected = selectedCategory === category;
-
-            return (
-              <Pressable
-                key={category}
-                style={[
-                  styles.categoryButton,
-                  selected && styles.categoryButtonSelected,
-                ]}
-                onPress={() => setSelectedCategory(category)}
-              >
-                <Text
-                  style={[
-                    styles.categoryText,
-                    selected && styles.categoryTextSelected,
-                  ]}
-                >
-                  {category}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
-
-        <ScrollView
-          style={styles.list}
-          contentContainerStyle={styles.listContent}
-          showsVerticalScrollIndicator={false}
+      <SafeAreaView style={styles.safeArea}>
+        <KeyboardAvoidingView
+            style={styles.container}
+            behavior={Platform.OS === "ios" ? "padding" : undefined}
         >
-          {items.length === 0 ? (
-            <View style={styles.emptyList}>
-              <View style={styles.emptyIcon}>
-                <Ionicons
-                  name="cart-outline"
-                  size={32}
-                  color="#111111"
-                />
-              </View>
+          <View style={styles.header}>
+            <Text style={styles.title}>Groceries</Text>
+            <Text style={styles.subtitle}>Shared with everyone in your house</Text>
+          </View>
 
-              <Text style={styles.emptyTitle}>
-                Your list is empty
-              </Text>
+          <View style={styles.inputCard}>
+            <TextInput
+                style={styles.input}
+                placeholder="Add an item..."
+                placeholderTextColor={COLORS.muted}
+                value={newItem}
+                onChangeText={setNewItem}
+                onSubmitEditing={addItem}
+                returnKeyType="done"
+            />
 
-              <Text style={styles.emptyText}>
-                Add something above and everyone in your house will
-                see it.
-              </Text>
-            </View>
-          ) : (
-            <>
-              {renderSection("Groceries", groceryItems)}
-              {renderSection("Other", otherItems)}
-            </>
-          )}
-        </ScrollView>
-      </KeyboardAvoidingView>
-    </SafeAreaView>
+            <Pressable
+                style={({ pressed }) => [
+                  styles.addButton,
+                  (adding || pressed) && styles.addButtonDisabled,
+                ]}
+                onPress={addItem}
+                disabled={adding}
+            >
+              {adding ? (
+                  <ActivityIndicator size="small" color={COLORS.lavenderText} />
+              ) : (
+                  <Ionicons name="add" size={26} color={COLORS.lavenderText} />
+              )}
+            </Pressable>
+          </View>
+
+          <View style={styles.categoryRow}>
+            {categories.map((category) => {
+              const selected = selectedCategory === category;
+
+              return (
+                  <Pressable
+                      key={category}
+                      style={[
+                        styles.categoryButton,
+                        selected && styles.categoryButtonSelected,
+                      ]}
+                      onPress={() => setSelectedCategory(category)}
+                  >
+                    <Text
+                        style={[
+                          styles.categoryText,
+                          selected && styles.categoryTextSelected,
+                        ]}
+                    >
+                      {category}
+                    </Text>
+                  </Pressable>
+              );
+            })}
+          </View>
+
+          <ScrollView
+              style={styles.list}
+              contentContainerStyle={styles.listContent}
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+          >
+            {items.length === 0 ? (
+                <View style={styles.emptyList}>
+                  <Text style={styles.emptyTitle}>Your list is empty</Text>
+
+                  <Text style={styles.emptyText}>
+                    Add something above and everyone in your house will see it.
+                  </Text>
+                </View>
+            ) : (
+                <>
+                  {renderSection("Groceries", groceryItems)}
+                  {renderSection("Other", otherItems)}
+                </>
+            )}
+          </ScrollView>
+        </KeyboardAvoidingView>
+      </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: "#F7F7F5",
+    backgroundColor: COLORS.background,
   },
 
   container: {
@@ -438,48 +407,49 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
 
+  // HEADER
   header: {
     paddingHorizontal: 20,
-    paddingTop: 12,
-    paddingBottom: 18,
+    paddingTop: 16,
+    paddingBottom: 24,
   },
 
   title: {
-    fontSize: 32,
-    fontWeight: "700",
-    color: "#111111",
+    fontSize: 42,
+    fontWeight: "800",
+    color: COLORS.title,
+    letterSpacing: -1,
   },
 
   subtitle: {
     marginTop: 4,
-    fontSize: 15,
-    color: "#777777",
+    fontSize: 17,
+    color: COLORS.subtitle,
   },
 
+  // ADD ITEM
   inputCard: {
     flexDirection: "row",
     alignItems: "center",
     marginHorizontal: 20,
-    padding: 6,
-    backgroundColor: "#FFFFFF",
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: "#E5E5E2",
+    padding: 8,
+    backgroundColor: COLORS.card,
+    borderRadius: 28,
   },
 
   input: {
     flex: 1,
-    height: 46,
-    paddingHorizontal: 14,
-    fontSize: 16,
-    color: "#111111",
+    height: 50,
+    paddingHorizontal: 16,
+    fontSize: 17,
+    color: COLORS.title,
   },
 
   addButton: {
-    width: 46,
-    height: 46,
-    borderRadius: 13,
-    backgroundColor: "#111111",
+    width: 50,
+    height: 50,
+    borderRadius: 22,
+    backgroundColor: COLORS.lavender,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -488,6 +458,7 @@ const styles = StyleSheet.create({
     opacity: 0.6,
   },
 
+  // CATEGORY CHIPS
   categoryRow: {
     flexDirection: "row",
     paddingHorizontal: 20,
@@ -496,55 +467,79 @@ const styles = StyleSheet.create({
   },
 
   categoryButton: {
-    paddingHorizontal: 16,
-    paddingVertical: 9,
-    borderRadius: 20,
-    backgroundColor: "#E9E9E6",
+    paddingHorizontal: 20,
+    paddingVertical: 11,
+    borderRadius: 18,
+    backgroundColor: COLORS.chip,
   },
 
   categoryButtonSelected: {
-    backgroundColor: "#111111",
+    backgroundColor: COLORS.skyBlue,
   },
 
   categoryText: {
-    fontSize: 14,
-    fontWeight: "600",
-    color: "#555555",
+    fontSize: 15,
+    fontWeight: "700",
+    color: COLORS.subtitle,
   },
 
   categoryTextSelected: {
-    color: "#FFFFFF",
+    color: COLORS.skyBlueText,
+    fontWeight: "800",
   },
 
+  // LIST
   list: {
     flex: 1,
   },
 
   listContent: {
     padding: 20,
-    paddingBottom: 40,
+    paddingTop: 28,
+    paddingBottom: 140, // clears the floating settings button
   },
 
   section: {
-    marginBottom: 22,
+    marginBottom: 12,
+  },
+
+  sectionRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginBottom: 14,
   },
 
   sectionTitle: {
-    marginBottom: 10,
-    fontSize: 17,
-    fontWeight: "700",
-    color: "#111111",
+    fontSize: 24,
+    fontWeight: "800",
+    color: COLORS.title,
+  },
+
+  badge: {
+    minWidth: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: COLORS.badgeBg,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 8,
+    marginLeft: 12,
+  },
+
+  badgeText: {
+    fontSize: 14,
+    fontWeight: "800",
+    color: COLORS.badgeText,
   },
 
   itemCard: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#FFFFFF",
-    borderRadius: 16,
-    padding: 15,
-    marginBottom: 9,
-    borderWidth: 1,
-    borderColor: "#E5E5E2",
+    backgroundColor: COLORS.card,
+    borderRadius: 24,
+    paddingHorizontal: 20,
+    paddingVertical: 18,
+    marginBottom: 12,
   },
 
   itemMain: {
@@ -554,29 +549,31 @@ const styles = StyleSheet.create({
   },
 
   checkbox: {
-    width: 25,
-    height: 25,
-    borderRadius: 8,
-    borderWidth: 1.5,
-    borderColor: "#BBBBB7",
+    width: 30,
+    height: 30,
+    borderRadius: 10,
+    borderWidth: 2,
+    borderColor: "#D5D2CC",
     alignItems: "center",
     justifyContent: "center",
-    marginRight: 12,
+    marginRight: 14,
   },
 
   checkboxCompleted: {
-    backgroundColor: "#111111",
-    borderColor: "#111111",
+    backgroundColor: COLORS.mint,
+    borderColor: COLORS.mint,
   },
 
   itemText: {
     flex: 1,
-    fontSize: 16,
-    color: "#111111",
+    fontSize: 18,
+    fontWeight: "700",
+    color: COLORS.title,
   },
 
   itemTextCompleted: {
-    color: "#999999",
+    color: COLORS.muted,
+    fontWeight: "500",
     textDecorationLine: "line-through",
   },
 
@@ -585,20 +582,15 @@ const styles = StyleSheet.create({
     marginLeft: 8,
   },
 
-  emptyList: {
-    alignItems: "center",
-    paddingTop: 70,
-    paddingHorizontal: 30,
+  pressed: {
+    opacity: 0.75,
   },
 
-  emptyIcon: {
-    width: 68,
-    height: 68,
-    borderRadius: 22,
-    backgroundColor: "#E9E9E6",
+  // EMPTY STATES
+  emptyList: {
     alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 16,
+    paddingTop: 60,
+    paddingHorizontal: 30,
   },
 
   emptyContainer: {
@@ -609,31 +601,31 @@ const styles = StyleSheet.create({
   },
 
   emptyTitle: {
-    fontSize: 20,
-    fontWeight: "700",
-    color: "#111111",
+    fontSize: 24,
+    fontWeight: "800",
+    color: COLORS.title,
     textAlign: "center",
     marginBottom: 8,
   },
 
   emptyText: {
-    fontSize: 15,
-    lineHeight: 22,
-    color: "#777777",
+    fontSize: 16,
+    lineHeight: 23,
+    color: COLORS.subtitle,
     textAlign: "center",
   },
 
   houseButton: {
-    marginTop: 20,
-    backgroundColor: "#111111",
-    paddingHorizontal: 22,
-    paddingVertical: 13,
-    borderRadius: 12,
+    marginTop: 22,
+    backgroundColor: COLORS.lavender,
+    paddingHorizontal: 26,
+    paddingVertical: 14,
+    borderRadius: 24,
   },
 
   houseButtonText: {
-    color: "#FFFFFF",
-    fontSize: 15,
-    fontWeight: "600",
+    color: COLORS.lavenderText,
+    fontSize: 16,
+    fontWeight: "800",
   },
 });
