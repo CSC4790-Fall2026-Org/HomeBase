@@ -42,6 +42,13 @@
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
-    }
+    },
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "cc24a078-29ad-454c-a579-a7b04814283e"
+      }
+    },
+    "owner": "sophiaketchen"
   }
 }
