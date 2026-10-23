@@ -1,3 +1,5 @@
+import { Image as ExpoImage } from "expo-image";
+import * as ImagePicker from "expo-image-picker";
 import { router } from "expo-router";
 import {
   addDoc,
@@ -13,8 +15,6 @@ import {
   updateDoc,
 } from "firebase/firestore";
 import { getDownloadURL, ref, uploadBytes } from "firebase/storage";
-import { Image as ExpoImage } from "expo-image";
-import * as ImagePicker from "expo-image-picker";
 import { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -23,12 +23,12 @@ import {
   Modal,
   Platform,
   Pressable,
-  SafeAreaView,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 
 import { useAuth } from "@/context/AuthContext";
 import { db, storage } from "@/services/firebase";
@@ -59,6 +59,23 @@ const GIPHY_API_KEY = "gCNVDoH7dYgfRo5RWJM7BVkqIiCI3Sj7";
 
 const REACTION_EMOJIS = ["❤️", "😂", "😮", "😢", "👍", "🔥"];
 
+// Theme tokens matched to the rest of the app
+const COLORS = {
+  background: "#FBF9F6",
+  card: "#FFFFFF",
+  title: "#14131A",
+  subtitle: "#7D7B86",
+  muted: "#A3A1AB",
+  lavender: "#E3DAFC",
+  lavenderText: "#2E2A44",
+  accent: "#7566D9",
+  skyBlue: "#D6EAFB",
+  skyBlueText: "#1F4F7A",
+  badgeBg: "#F8D9E6",
+  badgeText: "#A8416B",
+  chip: "#EFECE7",
+};
+
 export default function ChatScreen() {
   const { user } = useAuth();
 
@@ -72,7 +89,7 @@ export default function ChatScreen() {
   const [attachMenuVisible, setAttachMenuVisible] = useState(false);
   const [gifPickerVisible, setGifPickerVisible] = useState(false);
   const [activeReactionMessageId, setActiveReactionMessageId] = useState<
-    string | null
+      string | null
   >(null);
 
   const [gifSearchText, setGifSearchText] = useState("");
@@ -119,29 +136,29 @@ export default function ChatScreen() {
     const messagesQuery = query(messagesRef, orderBy("createdAt", "asc"));
 
     const unsubscribe = onSnapshot(
-      messagesQuery,
-      (snapshot) => {
-        const newMessages: Message[] = snapshot.docs.map((messageDoc) => ({
-          id: messageDoc.id,
-          ...(messageDoc.data() as Omit<Message, "id">),
-        }));
+        messagesQuery,
+        (snapshot) => {
+          const newMessages: Message[] = snapshot.docs.map((messageDoc) => ({
+            id: messageDoc.id,
+            ...(messageDoc.data() as Omit<Message, "id">),
+          }));
 
-        setMessages(newMessages);
+          setMessages(newMessages);
 
-        setTimeout(() => {
-          flatListRef.current?.scrollToEnd({ animated: true });
-        }, 100);
-      },
-      (error) => {
-        console.error("CHAT LISTENER ERROR:", error);
-      }
+          setTimeout(() => {
+            flatListRef.current?.scrollToEnd({ animated: true });
+          }, 100);
+        },
+        (error) => {
+          console.error("CHAT LISTENER ERROR:", error);
+        }
     );
 
     return unsubscribe;
   }, [houseId]);
 
   const senderName =
-    user?.displayName || user?.email?.split("@")[0] || "HomeBase Member";
+      user?.displayName || user?.email?.split("@")[0] || "HomeBase Member";
 
   const sendMessage = async () => {
     if (!user || !houseId || !text.trim() || sending) {
@@ -194,10 +211,10 @@ export default function ChatScreen() {
 
     try {
       const endpoint = searchText.trim()
-        ? `https://api.giphy.com/v1/gifs/search?api_key=${GIPHY_API_KEY}&q=${encodeURIComponent(
-            searchText
+          ? `https://api.giphy.com/v1/gifs/search?api_key=${GIPHY_API_KEY}&q=${encodeURIComponent(
+              searchText
           )}&limit=24&rating=pg-13`
-        : `https://api.giphy.com/v1/gifs/trending?api_key=${GIPHY_API_KEY}&limit=24&rating=pg-13`;
+          : `https://api.giphy.com/v1/gifs/trending?api_key=${GIPHY_API_KEY}&limit=24&rating=pg-13`;
 
       const response = await fetch(endpoint);
       const json = await response.json();
@@ -304,7 +321,7 @@ export default function ChatScreen() {
 
       // enforce one reaction per user: remove any other emoji they'd picked
       const otherEmoji = Object.keys(reactions).find((key) =>
-        reactions[key]?.includes(user.uid)
+          reactions[key]?.includes(user.uid)
       );
 
       if (otherEmoji) {
@@ -323,468 +340,622 @@ export default function ChatScreen() {
 
   if (loading) {
     return (
-      <SafeAreaView style={styles.center}>
-        <ActivityIndicator size="large" />
-      </SafeAreaView>
+        <SafeAreaView style={styles.center}>
+          <ActivityIndicator size="large" color={COLORS.accent} />
+        </SafeAreaView>
     );
   }
 
   if (!user) {
     return (
-      <SafeAreaView style={styles.center}>
-        <Text style={styles.message}>Please sign in to use Home Chat.</Text>
-        <Pressable style={styles.button} onPress={() => router.replace("/sign-in")}>
-          <Text style={styles.buttonText}>Sign In</Text>
-        </Pressable>
-      </SafeAreaView>
+        <SafeAreaView style={styles.center}>
+          <Text style={styles.emptyTitle}>Sign in to chat</Text>
+          <Text style={styles.message}>Please sign in to use Group Chat.</Text>
+          <Pressable
+              style={({ pressed }) => [styles.button, pressed && styles.pressed]}
+              onPress={() => router.replace("/sign-in")}
+          >
+            <Text style={styles.buttonText}>Sign In</Text>
+          </Pressable>
+        </SafeAreaView>
     );
   }
 
   if (!houseId) {
     return (
-      <SafeAreaView style={styles.center}>
-        <Text style={styles.title}>No House Yet</Text>
-        <Text style={styles.message}>
-          Join or create a house before using group chat.
-        </Text>
-      </SafeAreaView>
+        <SafeAreaView style={styles.center}>
+          <Text style={styles.emptyTitle}>No house yet</Text>
+          <Text style={styles.message}>
+            Join or create a house before using group chat.
+          </Text>
+        </SafeAreaView>
     );
   }
 
   return (
-    <SafeAreaView style={styles.container}>
-      <KeyboardAvoidingView
-        style={styles.keyboard}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-        keyboardVerticalOffset={90}
-      >
-        <View style={styles.header}>
-          <Text style={styles.headerTitle}>Home Chat</Text>
-          <Text style={styles.headerSubtitle}>Talk with everyone in your house</Text>
-        </View>
-
-        <FlatList
-          ref={flatListRef}
-          data={messages}
-          keyExtractor={(item) => item.id}
-          contentContainerStyle={styles.messages}
-          renderItem={({ item }) => {
-            const isMine = item.senderId === user.uid;
-            const reactionEntries = Object.entries(item.reactions || {}).filter(
-              ([, uids]) => uids && uids.length > 0
-            );
-            const showingReactionBar = activeReactionMessageId === item.id;
-
-            return (
-              <View
-                style={[styles.messageRow, isMine ? styles.myRow : styles.otherRow]}
-              >
-                {!isMine && <Text style={styles.senderName}>{item.senderName}</Text>}
-
-                <Pressable
-                  onLongPress={() =>
-                    setActiveReactionMessageId(showingReactionBar ? null : item.id)
-                  }
-                >
-                  <View
-                    style={[
-                      styles.bubble,
-                      isMine ? styles.myBubble : styles.otherBubble,
-                      item.type !== "text" && styles.mediaBubble,
-                    ]}
-                  >
-                    {item.type === "text" && (
-                      <Text
-                        style={[
-                          styles.messageText,
-                          isMine ? styles.myMessageText : styles.otherMessageText,
-                        ]}
-                      >
-                        {item.text}
-                      </Text>
-                    )}
-
-                    {item.type === "image" && item.imageUrl && (
-                      <ExpoImage
-                        source={{ uri: item.imageUrl }}
-                        style={styles.mediaImage}
-                        contentFit="cover"
-                      />
-                    )}
-
-                    {item.type === "gif" && item.gifUrl && (
-                      <ExpoImage
-                        source={{ uri: item.gifUrl }}
-                        style={styles.mediaImage}
-                        contentFit="cover"
-                      />
-                    )}
-                  </View>
-                </Pressable>
-
-                {showingReactionBar && (
-                  <View style={styles.reactionPicker}>
-                    {REACTION_EMOJIS.map((emoji) => (
-                      <Pressable
-                        key={emoji}
-                        onPress={() => toggleReaction(item, emoji)}
-                        style={styles.reactionPickerEmoji}
-                      >
-                        <Text style={styles.reactionPickerEmojiText}>{emoji}</Text>
-                      </Pressable>
-                    ))}
-                  </View>
-                )}
-
-                {reactionEntries.length > 0 && (
-                  <View
-                    style={[
-                      styles.reactionPillRow,
-                      isMine ? styles.reactionPillRowMine : styles.reactionPillRowOther,
-                    ]}
-                  >
-                    {reactionEntries.map(([emoji, uids]) => {
-                      const reactedByMe = uids.includes(user.uid);
-                      return (
-                        <Pressable
-                          key={emoji}
-                          onPress={() => toggleReaction(item, emoji)}
-                          style={[
-                            styles.reactionPill,
-                            reactedByMe && styles.reactionPillActive,
-                          ]}
-                        >
-                          <Text style={styles.reactionPillText}>
-                            {emoji} {uids.length}
-                          </Text>
-                        </Pressable>
-                      );
-                    })}
-                  </View>
-                )}
-              </View>
-            );
-          }}
-          ListEmptyComponent={
-            <View style={styles.empty}>
-              <Text style={styles.emptyTitle}>No messages yet</Text>
-              <Text style={styles.emptyText}>
-                Start the conversation with your house.
-              </Text>
-            </View>
-          }
-        />
-
-        {uploadingImage && (
-          <View style={styles.uploadingBanner}>
-            <ActivityIndicator size="small" />
-            <Text style={styles.uploadingText}>Sending photo...</Text>
+      <SafeAreaView style={styles.container}>
+        <KeyboardAvoidingView
+            style={styles.keyboard}
+            behavior={Platform.OS === "ios" ? "padding" : undefined}
+            keyboardVerticalOffset={90}
+        >
+          <View style={styles.header}>
+            <Text style={styles.headerTitle}>Group Chat</Text>
+            <Text style={styles.headerSubtitle}>
+              Talk with everyone in your house
+            </Text>
           </View>
-        )}
 
-        <View style={styles.inputRow}>
-          <Pressable
-            style={styles.attachButton}
-            onPress={() => setAttachMenuVisible(true)}
-          >
-            <Text style={styles.attachButtonText}>+</Text>
-          </Pressable>
+          <FlatList
+              ref={flatListRef}
+              data={messages}
+              keyExtractor={(item) => item.id}
+              contentContainerStyle={styles.messages}
+              showsVerticalScrollIndicator={false}
+              renderItem={({ item }) => {
+                const isMine = item.senderId === user.uid;
+                const reactionEntries = Object.entries(item.reactions || {}).filter(
+                    ([, uids]) => uids && uids.length > 0
+                );
+                const showingReactionBar = activeReactionMessageId === item.id;
 
-          <TextInput
-            style={styles.input}
-            value={text}
-            onChangeText={setText}
-            placeholder="Message your house..."
-            placeholderTextColor="#999"
-            multiline
-            maxLength={1000}
-            editable={!sending}
-            onSubmitEditing={sendMessage}
+                return (
+                    <View
+                        style={[
+                          styles.messageRow,
+                          isMine ? styles.myRow : styles.otherRow,
+                        ]}
+                    >
+                      {!isMine && (
+                          <Text style={styles.senderName}>{item.senderName}</Text>
+                      )}
+
+                      <Pressable
+                          onLongPress={() =>
+                              setActiveReactionMessageId(
+                                  showingReactionBar ? null : item.id
+                              )
+                          }
+                      >
+                        <View
+                            style={[
+                              styles.bubble,
+                              isMine ? styles.myBubble : styles.otherBubble,
+                              item.type !== "text" && styles.mediaBubble,
+                            ]}
+                        >
+                          {item.type === "text" && (
+                              <Text
+                                  style={[
+                                    styles.messageText,
+                                    isMine
+                                        ? styles.myMessageText
+                                        : styles.otherMessageText,
+                                  ]}
+                              >
+                                {item.text}
+                              </Text>
+                          )}
+
+                          {item.type === "image" && item.imageUrl && (
+                              <ExpoImage
+                                  source={{ uri: item.imageUrl }}
+                                  style={styles.mediaImage}
+                                  contentFit="cover"
+                              />
+                          )}
+
+                          {item.type === "gif" && item.gifUrl && (
+                              <ExpoImage
+                                  source={{ uri: item.gifUrl }}
+                                  style={styles.mediaImage}
+                                  contentFit="cover"
+                              />
+                          )}
+                        </View>
+                      </Pressable>
+
+                      {showingReactionBar && (
+                          <View style={styles.reactionPicker}>
+                            {REACTION_EMOJIS.map((emoji) => (
+                                <Pressable
+                                    key={emoji}
+                                    onPress={() => toggleReaction(item, emoji)}
+                                    style={styles.reactionPickerEmoji}
+                                >
+                                  <Text style={styles.reactionPickerEmojiText}>
+                                    {emoji}
+                                  </Text>
+                                </Pressable>
+                            ))}
+                          </View>
+                      )}
+
+                      {reactionEntries.length > 0 && (
+                          <View
+                              style={[
+                                styles.reactionPillRow,
+                                isMine
+                                    ? styles.reactionPillRowMine
+                                    : styles.reactionPillRowOther,
+                              ]}
+                          >
+                            {reactionEntries.map(([emoji, uids]) => {
+                              const reactedByMe = uids.includes(user.uid);
+                              return (
+                                  <Pressable
+                                      key={emoji}
+                                      onPress={() => toggleReaction(item, emoji)}
+                                      style={[
+                                        styles.reactionPill,
+                                        reactedByMe && styles.reactionPillActive,
+                                      ]}
+                                  >
+                                    <Text
+                                        style={[
+                                          styles.reactionPillText,
+                                          reactedByMe && styles.reactionPillTextActive,
+                                        ]}
+                                    >
+                                      {emoji} {uids.length}
+                                    </Text>
+                                  </Pressable>
+                              );
+                            })}
+                          </View>
+                      )}
+                    </View>
+                );
+              }}
+              ListEmptyComponent={
+                <View style={styles.empty}>
+                  <Text style={styles.emptyTitle}>No messages yet</Text>
+                  <Text style={styles.emptyText}>
+                    Start the conversation with your house.
+                  </Text>
+                </View>
+              }
           />
 
-          <Pressable
-            style={[
-              styles.sendButton,
-              (!text.trim() || sending) && styles.sendButtonDisabled,
-            ]}
-            onPress={sendMessage}
-            disabled={!text.trim() || sending}
-          >
-            <Text style={styles.sendText}>Send</Text>
-          </Pressable>
-        </View>
-      </KeyboardAvoidingView>
+          {uploadingImage && (
+              <View style={styles.uploadingBanner}>
+                <ActivityIndicator size="small" color={COLORS.accent} />
+                <Text style={styles.uploadingText}>Sending photo...</Text>
+              </View>
+          )}
 
-      {/* Attach menu */}
-      <Modal visible={attachMenuVisible} transparent animationType="fade">
-        <Pressable
-          style={styles.modalOverlay}
-          onPress={() => setAttachMenuVisible(false)}
-        >
-          <View style={styles.attachMenu}>
-            <Pressable style={styles.attachOption} onPress={pickAndSendPhoto}>
-              <Text style={styles.attachOptionText}>📷 Photo from camera roll</Text>
-            </Pressable>
+          <View style={styles.inputRow}>
             <Pressable
-              style={styles.attachOption}
-              onPress={() => {
-                setAttachMenuVisible(false);
-                setGifPickerVisible(true);
-                fetchGifs("");
-              }}
+                style={({ pressed }) => [
+                  styles.attachButton,
+                  pressed && styles.pressed,
+                ]}
+                onPress={() => setAttachMenuVisible(true)}
             >
-              <Text style={styles.attachOptionText}>🎞️ Send a GIF</Text>
+              <Text style={styles.attachButtonText}>+</Text>
             </Pressable>
-          </View>
-        </Pressable>
-      </Modal>
-
-      {/* GIF picker */}
-      <Modal visible={gifPickerVisible} animationType="slide" transparent>
-        <View style={styles.gifModalOverlay}>
-          <View style={styles.gifModalCard}>
-            <View style={styles.gifModalHeader}>
-              <Text style={styles.gifModalTitle}>Choose a GIF</Text>
-              <Pressable
-                onPress={() => {
-                  setGifPickerVisible(false);
-                  setGifSearchText("");
-                }}
-              >
-                <Text style={styles.gifModalClose}>Close</Text>
-              </Pressable>
-            </View>
 
             <TextInput
-              style={styles.gifSearchInput}
-              value={gifSearchText}
-              onChangeText={onGifSearchChange}
-              placeholder="Search Giphy..."
-              placeholderTextColor="#999"
+                style={styles.input}
+                value={text}
+                onChangeText={setText}
+                placeholder="Message your house..."
+                placeholderTextColor={COLORS.muted}
+                multiline
+                maxLength={1000}
+                editable={!sending}
+                onSubmitEditing={sendMessage}
             />
 
-            {gifLoading ? (
-              <View style={styles.gifLoadingWrap}>
-                <ActivityIndicator size="small" />
-              </View>
-            ) : (
-              <FlatList
-                data={gifResults}
-                keyExtractor={(item) => item.id}
-                numColumns={3}
-                contentContainerStyle={{ paddingBottom: 20 }}
-                ListEmptyComponent={
-                  <Text style={styles.gifEmptyText}>No GIFs found.</Text>
-                }
-                renderItem={({ item }) => (
-                  <Pressable
-                    style={styles.gifThumbWrap}
-                    onPress={() => sendGif(item.url)}
-                  >
-                    <ExpoImage
-                      source={{ uri: item.url }}
-                      style={styles.gifThumb}
-                      contentFit="cover"
-                    />
-                  </Pressable>
-                )}
-              />
-            )}
+            <Pressable
+                style={[
+                  styles.sendButton,
+                  (!text.trim() || sending) && styles.sendButtonDisabled,
+                ]}
+                onPress={sendMessage}
+                disabled={!text.trim() || sending}
+            >
+              <Text style={styles.sendText}>Send</Text>
+            </Pressable>
           </View>
-        </View>
-      </Modal>
-    </SafeAreaView>
+        </KeyboardAvoidingView>
+
+        {/* Attach menu */}
+        <Modal visible={attachMenuVisible} transparent animationType="fade">
+          <Pressable
+              style={styles.modalOverlay}
+              onPress={() => setAttachMenuVisible(false)}
+          >
+            <View style={styles.attachMenu}>
+              <Pressable style={styles.attachOption} onPress={pickAndSendPhoto}>
+                <View
+                    style={[
+                      styles.attachIconWrap,
+                      { backgroundColor: COLORS.skyBlue },
+                    ]}
+                >
+                  <Text style={styles.attachIcon}>📷</Text>
+                </View>
+                <Text style={styles.attachOptionText}>Photo from camera roll</Text>
+              </Pressable>
+
+              <Pressable
+                  style={styles.attachOption}
+                  onPress={() => {
+                    setAttachMenuVisible(false);
+                    setGifPickerVisible(true);
+                    fetchGifs("");
+                  }}
+              >
+                <View
+                    style={[
+                      styles.attachIconWrap,
+                      { backgroundColor: COLORS.lavender },
+                    ]}
+                >
+                  <Text style={styles.attachIcon}>🎞️</Text>
+                </View>
+                <Text style={styles.attachOptionText}>Send a GIF</Text>
+              </Pressable>
+            </View>
+          </Pressable>
+        </Modal>
+
+        {/* GIF picker */}
+        <Modal visible={gifPickerVisible} animationType="slide" transparent>
+          <View style={styles.gifModalOverlay}>
+            <View style={styles.gifModalCard}>
+              <View style={styles.gifModalHeader}>
+                <Text style={styles.gifModalTitle}>Choose a GIF</Text>
+                <Pressable
+                    style={({ pressed }) => [
+                      styles.gifCloseButton,
+                      pressed && styles.pressed,
+                    ]}
+                    onPress={() => {
+                      setGifPickerVisible(false);
+                      setGifSearchText("");
+                    }}
+                >
+                  <Text style={styles.gifModalClose}>Close</Text>
+                </Pressable>
+              </View>
+
+              <TextInput
+                  style={styles.gifSearchInput}
+                  value={gifSearchText}
+                  onChangeText={onGifSearchChange}
+                  placeholder="Search Giphy..."
+                  placeholderTextColor={COLORS.muted}
+              />
+
+              {gifLoading ? (
+                  <View style={styles.gifLoadingWrap}>
+                    <ActivityIndicator size="small" color={COLORS.accent} />
+                  </View>
+              ) : (
+                  <FlatList
+                      data={gifResults}
+                      keyExtractor={(item) => item.id}
+                      numColumns={3}
+                      contentContainerStyle={{ paddingBottom: 20 }}
+                      ListEmptyComponent={
+                        <Text style={styles.gifEmptyText}>No GIFs found.</Text>
+                      }
+                      renderItem={({ item }) => (
+                          <Pressable
+                              style={styles.gifThumbWrap}
+                              onPress={() => sendGif(item.url)}
+                          >
+                            <ExpoImage
+                                source={{ uri: item.url }}
+                                style={styles.gifThumb}
+                                contentFit="cover"
+                            />
+                          </Pressable>
+                      )}
+                  />
+              )}
+            </View>
+          </View>
+        </Modal>
+      </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#F7F4EF" },
+  container: { flex: 1, backgroundColor: COLORS.background },
   keyboard: { flex: 1 },
+
+  pressed: { opacity: 0.75 },
 
   center: {
     flex: 1,
-    backgroundColor: "#F7F4EF",
+    backgroundColor: COLORS.background,
     alignItems: "center",
     justifyContent: "center",
-    padding: 24,
+    padding: 28,
   },
 
+  // HEADER
   header: {
     paddingHorizontal: 20,
-    paddingVertical: 16,
-    backgroundColor: "#FFFFFF",
-    borderBottomWidth: 1,
-    borderBottomColor: "#E5E1DA",
+    paddingTop: 16,
+    paddingBottom: 16,
   },
-  headerTitle: { fontSize: 24, fontWeight: "700", color: "#222222" },
-  headerSubtitle: { marginTop: 4, fontSize: 14, color: "#777777" },
+  headerTitle: {
+    fontSize: 42,
+    fontWeight: "800",
+    color: COLORS.title,
+    letterSpacing: -1,
+  },
+  headerSubtitle: {
+    marginTop: 4,
+    fontSize: 17,
+    color: COLORS.subtitle,
+  },
 
-  messages: { padding: 16, paddingBottom: 20, flexGrow: 1 },
+  // MESSAGES
+  messages: { padding: 20, paddingBottom: 20, flexGrow: 1 },
 
   messageRow: { marginBottom: 14, maxWidth: "82%" },
   myRow: { alignSelf: "flex-end", alignItems: "flex-end" },
   otherRow: { alignSelf: "flex-start", alignItems: "flex-start" },
 
-  senderName: { fontSize: 12, color: "#777777", marginBottom: 4, marginLeft: 4 },
-
-  bubble: { paddingHorizontal: 14, paddingVertical: 10, borderRadius: 18 },
-  mediaBubble: { padding: 4 },
-
-  myBubble: { backgroundColor: "#333333", borderBottomRightRadius: 5 },
-  otherBubble: {
-    backgroundColor: "#FFFFFF",
-    borderBottomLeftRadius: 5,
-    borderWidth: 1,
-    borderColor: "#E5E1DA",
+  senderName: {
+    fontSize: 14,
+    fontWeight: "700",
+    color: COLORS.muted,
+    marginBottom: 5,
+    marginLeft: 8,
   },
 
-  messageText: { fontSize: 16, lineHeight: 21 },
-  myMessageText: { color: "#FFFFFF" },
-  otherMessageText: { color: "#222222" },
+  bubble: {
+    paddingHorizontal: 18,
+    paddingVertical: 13,
+    borderRadius: 24,
+  },
+  mediaBubble: { padding: 5 },
 
-  mediaImage: { width: 200, height: 200, borderRadius: 14 },
+  myBubble: {
+    backgroundColor: COLORS.lavender,
+    borderBottomRightRadius: 8,
+  },
+  otherBubble: {
+    backgroundColor: COLORS.card,
+    borderBottomLeftRadius: 8,
+  },
 
+  messageText: { fontSize: 17, lineHeight: 23 },
+  myMessageText: { color: COLORS.lavenderText },
+  otherMessageText: { color: COLORS.title },
+
+  mediaImage: { width: 220, height: 220, borderRadius: 20 },
+
+  // REACTIONS
   reactionPicker: {
     flexDirection: "row",
-    backgroundColor: "#FFFFFF",
-    borderRadius: 20,
-    paddingHorizontal: 8,
-    paddingVertical: 6,
-    marginTop: 6,
+    backgroundColor: COLORS.card,
+    borderRadius: 24,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    marginTop: 8,
     gap: 6,
-    borderWidth: 1,
-    borderColor: "#E5E1DA",
   },
   reactionPickerEmoji: { paddingHorizontal: 4 },
-  reactionPickerEmojiText: { fontSize: 22 },
+  reactionPickerEmojiText: { fontSize: 24 },
 
-  reactionPillRow: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 6 },
+  reactionPillRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 6,
+    marginTop: 6,
+  },
   reactionPillRowMine: { justifyContent: "flex-end" },
   reactionPillRowOther: { justifyContent: "flex-start" },
   reactionPill: {
-    backgroundColor: "#FFFFFF",
-    borderWidth: 1,
-    borderColor: "#E5E1DA",
+    backgroundColor: COLORS.chip,
     borderRadius: 14,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
   },
-  reactionPillActive: { backgroundColor: "#EFE9FF", borderColor: "#C9B8FF" },
-  reactionPillText: { fontSize: 13, color: "#333333" },
+  reactionPillActive: { backgroundColor: COLORS.skyBlue },
+  reactionPillText: {
+    fontSize: 14,
+    fontWeight: "700",
+    color: COLORS.subtitle,
+  },
+  reactionPillTextActive: { color: COLORS.skyBlueText },
 
   uploadingBanner: {
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    backgroundColor: "#FFFFFF",
+    paddingHorizontal: 20,
+    paddingVertical: 10,
   },
-  uploadingText: { fontSize: 13, color: "#777777" },
+  uploadingText: { fontSize: 15, color: COLORS.subtitle },
 
-  empty: { flex: 1, alignItems: "center", justifyContent: "center", paddingTop: 100 },
-  emptyTitle: { fontSize: 20, fontWeight: "700", color: "#333333" },
-  emptyText: { marginTop: 8, fontSize: 14, color: "#777777", textAlign: "center" },
+  // EMPTY STATES
+  empty: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingTop: 100,
+    paddingHorizontal: 30,
+  },
+  emptyTitle: {
+    fontSize: 24,
+    fontWeight: "800",
+    color: COLORS.title,
+    textAlign: "center",
+  },
+  emptyText: {
+    marginTop: 8,
+    fontSize: 16,
+    lineHeight: 23,
+    color: COLORS.subtitle,
+    textAlign: "center",
+  },
+  message: {
+    fontSize: 16,
+    lineHeight: 23,
+    color: COLORS.subtitle,
+    textAlign: "center",
+    marginTop: 8,
+    marginBottom: 22,
+  },
+  button: {
+    backgroundColor: COLORS.lavender,
+    paddingHorizontal: 26,
+    paddingVertical: 14,
+    borderRadius: 24,
+  },
+  buttonText: {
+    color: COLORS.lavenderText,
+    fontWeight: "800",
+    fontSize: 16,
+  },
 
+  // INPUT BAR
   inputRow: {
     flexDirection: "row",
     alignItems: "flex-end",
-    padding: 12,
-    gap: 8,
-    backgroundColor: "#FFFFFF",
-    borderTopWidth: 1,
-    borderTopColor: "#E5E1DA",
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    gap: 10,
+    backgroundColor: COLORS.background,
   },
 
   attachButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: "#F7F4EF",
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: COLORS.skyBlue,
     alignItems: "center",
     justifyContent: "center",
   },
-  attachButtonText: { fontSize: 22, color: "#333333", lineHeight: 24 },
+  attachButtonText: {
+    fontSize: 26,
+    fontWeight: "600",
+    color: COLORS.skyBlueText,
+    lineHeight: 28,
+  },
 
   input: {
     flex: 1,
-    minHeight: 46,
+    minHeight: 48,
     maxHeight: 110,
-    backgroundColor: "#F7F4EF",
-    borderRadius: 23,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    fontSize: 16,
-    color: "#222222",
+    backgroundColor: COLORS.card,
+    borderRadius: 24,
+    paddingHorizontal: 18,
+    paddingTop: 14,
+    paddingBottom: 14,
+    fontSize: 17,
+    color: COLORS.title,
   },
 
   sendButton: {
-    height: 46,
-    paddingHorizontal: 16,
-    borderRadius: 23,
-    backgroundColor: "#333333",
+    height: 48,
+    paddingHorizontal: 20,
+    borderRadius: 24,
+    backgroundColor: COLORS.lavender,
     alignItems: "center",
     justifyContent: "center",
   },
-  sendButtonDisabled: { opacity: 0.4 },
-  sendText: { color: "#FFFFFF", fontWeight: "700" },
-
-  title: { fontSize: 24, fontWeight: "700", color: "#222222", marginBottom: 10 },
-  message: { fontSize: 16, color: "#777777", textAlign: "center", marginBottom: 20 },
-  button: {
-    backgroundColor: "#333333",
-    paddingHorizontal: 24,
-    paddingVertical: 13,
-    borderRadius: 10,
+  sendButtonDisabled: { opacity: 0.5 },
+  sendText: {
+    color: COLORS.lavenderText,
+    fontWeight: "800",
+    fontSize: 16,
   },
-  buttonText: { color: "#FFFFFF", fontWeight: "700", fontSize: 16 },
 
-  modalOverlay: { flex: 1, backgroundColor: "rgba(0,0,0,0.3)", justifyContent: "flex-end" },
+  // ATTACH MENU
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(20, 19, 26, 0.4)",
+    justifyContent: "flex-end",
+  },
   attachMenu: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: COLORS.background,
     margin: 16,
-    borderRadius: 16,
-    overflow: "hidden",
+    borderRadius: 28,
+    padding: 10,
   },
   attachOption: {
-    paddingVertical: 16,
-    paddingHorizontal: 20,
-    borderBottomWidth: 1,
-    borderBottomColor: "#E5E1DA",
+    flexDirection: "row",
+    alignItems: "center",
+    paddingVertical: 12,
+    paddingHorizontal: 12,
   },
-  attachOptionText: { fontSize: 16, color: "#222222" },
+  attachIconWrap: {
+    width: 46,
+    height: 46,
+    borderRadius: 16,
+    alignItems: "center",
+    justifyContent: "center",
+    marginRight: 14,
+  },
+  attachIcon: { fontSize: 22 },
+  attachOptionText: {
+    fontSize: 17,
+    fontWeight: "700",
+    color: COLORS.title,
+  },
 
-  gifModalOverlay: { flex: 1, backgroundColor: "rgba(0,0,0,0.3)", justifyContent: "flex-end" },
+  // GIF PICKER
+  gifModalOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(20, 19, 26, 0.4)",
+    justifyContent: "flex-end",
+  },
   gifModalCard: {
-    backgroundColor: "#F7F4EF",
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    padding: 16,
+    backgroundColor: COLORS.background,
+    borderTopLeftRadius: 32,
+    borderTopRightRadius: 32,
+    padding: 20,
     maxHeight: "70%",
   },
   gifModalHeader: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    marginBottom: 12,
+    marginBottom: 14,
   },
-  gifModalTitle: { fontSize: 18, fontWeight: "700", color: "#222222" },
-  gifModalClose: { fontSize: 15, color: "#777777" },
+  gifModalTitle: {
+    fontSize: 24,
+    fontWeight: "800",
+    color: COLORS.title,
+  },
+  gifCloseButton: {
+    backgroundColor: COLORS.chip,
+    borderRadius: 16,
+    paddingHorizontal: 16,
+    paddingVertical: 9,
+  },
+  gifModalClose: {
+    fontSize: 15,
+    fontWeight: "800",
+    color: COLORS.subtitle,
+  },
 
   gifSearchInput: {
-    backgroundColor: "#FFFFFF",
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    fontSize: 15,
-    color: "#222222",
-    borderWidth: 1,
-    borderColor: "#E5E1DA",
-    marginBottom: 12,
+    backgroundColor: COLORS.card,
+    borderRadius: 20,
+    paddingHorizontal: 18,
+    height: 52,
+    fontSize: 16,
+    color: COLORS.title,
+    marginBottom: 14,
   },
   gifLoadingWrap: { paddingVertical: 40, alignItems: "center" },
-  gifEmptyText: { textAlign: "center", color: "#777777", paddingVertical: 30 },
+  gifEmptyText: {
+    textAlign: "center",
+    color: COLORS.subtitle,
+    fontSize: 16,
+    paddingVertical: 30,
+  },
 
   gifThumbWrap: { flex: 1 / 3, aspectRatio: 1, padding: 4 },
-  gifThumb: { flex: 1, borderRadius: 10 },
+  gifThumb: { flex: 1, borderRadius: 16 },
 });
