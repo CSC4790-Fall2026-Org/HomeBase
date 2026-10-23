@@ -36,21 +36,24 @@ type Note = {
 };
 
 // Theme tokens matched to the Expenses / Chores screens
+// Theme tokens matched to the Expenses page
 const COLORS = {
-  background: "#FBF9F6",
+  background: "#FFFBF7",
   card: "#FFFFFF",
-  title: "#14131A",
-  subtitle: "#7D7B86",
-  body: "#7D7B86",
-  muted: "#A3A1AB",
-  lavender: "#E3DAFC",
-  lavenderText: "#2E2A44",
-  accent: "#7566D9",
-  skyBlue: "#D6EAFB",
-  skyBlueText: "#1F4F7A",
-  badgeBg: "#F8D9E6",
-  badgeText: "#A8416B",
-  border: "#EFECE7",
+  title: "#4A4458",
+  subtitle: "#8A8398",
+  muted: "#8A8398",
+  body: "#4A4458",
+  lavender: "#E3D9FF",
+  lavenderText: "#4A4458",
+  accent: "#4A4458",
+  skyBlue: "#D6ECFF",
+  skyBlueText: "#4A4458",
+  badgeBg: "#FFD9E8",
+  badgeText: "#4A4458",
+  chip: "#F3F1F7",
+  mint: "#D4F5E0",
+  border: "#EEE9F5",
 };
 
 const formatDate = (timestamp?: any) => {
@@ -393,10 +396,6 @@ export default function NotesScreen() {
   );
 }
 
-// ========================================
-// STYLES
-// ========================================
-
 const styles = StyleSheet.create({
   container: {
     flex: 1,
@@ -417,48 +416,47 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     marginBottom: 28,
     flexDirection: "row",
-    alignItems: "flex-start",
+    alignItems: "center",
     justifyContent: "space-between",
   },
 
   headerText: {
     flex: 1,
     paddingRight: 12,
-    paddingTop: 4,
   },
 
   title: {
-    fontSize: 42,
-    fontWeight: "800",
+    fontSize: 30,
+    fontWeight: "700",
     color: COLORS.title,
-    letterSpacing: -1,
   },
 
   subtitle: {
-    fontSize: 17,
+    fontSize: 14,
     color: COLORS.subtitle,
     marginTop: 4,
   },
 
   addButton: {
     backgroundColor: COLORS.lavender,
-    borderRadius: 24,
-    paddingHorizontal: 26,
-    paddingVertical: 14,
+    minWidth: 118,
+    minHeight: 54,
+    paddingHorizontal: 16,
+    paddingVertical: 9,
+    borderRadius: 15,
     alignItems: "center",
     justifyContent: "center",
   },
 
   addButtonPlus: {
-    fontSize: 24,
-    fontWeight: "600",
+    fontSize: 22,
+    lineHeight: 23,
     color: COLORS.lavenderText,
-    lineHeight: 26,
   },
 
   addButtonText: {
-    fontSize: 16,
-    fontWeight: "800",
+    fontSize: 13,
+    fontWeight: "700",
     color: COLORS.lavenderText,
   },
 
@@ -466,29 +464,29 @@ const styles = StyleSheet.create({
   sectionRow: {
     flexDirection: "row",
     alignItems: "center",
-    marginBottom: 14,
+    marginBottom: 12,
   },
 
   sectionTitle: {
-    fontSize: 24,
-    fontWeight: "800",
+    fontSize: 19,
+    fontWeight: "700",
     color: COLORS.title,
   },
 
   badge: {
-    minWidth: 28,
-    height: 28,
+    minWidth: 27,
+    height: 27,
     borderRadius: 14,
     backgroundColor: COLORS.badgeBg,
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: 8,
-    marginLeft: 12,
+    marginLeft: 9,
   },
 
   badgeText: {
-    fontSize: 14,
-    fontWeight: "800",
+    fontSize: 13,
+    fontWeight: "700",
     color: COLORS.badgeText,
   },
 
@@ -500,58 +498,58 @@ const styles = StyleSheet.create({
 
   noteCard: {
     backgroundColor: COLORS.card,
-    borderRadius: 28,
-    paddingHorizontal: 22,
-    paddingVertical: 20,
-    marginBottom: 14,
+    borderRadius: 16,
+    padding: 16,
+    marginBottom: 10,
   },
 
   noteTop: {
     flexDirection: "row",
     alignItems: "flex-start",
     justifyContent: "space-between",
-    marginBottom: 14,
+    marginBottom: 12,
   },
 
   noteTextWrap: {
     flex: 1,
-    paddingRight: 14,
+    paddingRight: 12,
   },
 
   noteTitle: {
-    fontSize: 22,
-    fontWeight: "800",
+    fontSize: 16,
+    fontWeight: "700",
     color: COLORS.title,
   },
 
   noteContent: {
-    fontSize: 16,
-    lineHeight: 23,
+    fontSize: 14,
+    lineHeight: 21,
     color: COLORS.body,
     marginTop: 6,
   },
 
   editPill: {
     backgroundColor: COLORS.skyBlue,
-    borderRadius: 18,
-    paddingHorizontal: 22,
-    paddingVertical: 12,
+    borderRadius: 13,
+    paddingHorizontal: 16,
+    paddingVertical: 9,
   },
 
   editPillText: {
-    fontSize: 16,
-    fontWeight: "800",
+    fontSize: 14,
+    fontWeight: "700",
     color: COLORS.skyBlueText,
   },
 
   deleteLink: {
-    fontSize: 16,
-    color: COLORS.muted,
-    marginBottom: 12,
+    fontSize: 12,
+    fontWeight: "600",
+    color: "#E8738A",
+    marginBottom: 10,
   },
 
   noteDate: {
-    fontSize: 16,
+    fontSize: 12,
     color: COLORS.muted,
   },
 
@@ -569,16 +567,16 @@ const styles = StyleSheet.create({
   },
 
   emptyTitle: {
-    fontSize: 24,
-    fontWeight: "800",
+    fontSize: 21,
+    fontWeight: "700",
     color: COLORS.title,
     textAlign: "center",
     marginBottom: 8,
   },
 
   emptyText: {
-    fontSize: 16,
-    lineHeight: 23,
+    fontSize: 15,
+    lineHeight: 21,
     color: COLORS.subtitle,
     textAlign: "center",
     maxWidth: 300,
@@ -600,21 +598,20 @@ const styles = StyleSheet.create({
   },
 
   modalTitle: {
-    fontSize: 18,
-    fontWeight: "800",
+    fontSize: 17,
+    fontWeight: "700",
     color: COLORS.title,
   },
 
   cancelText: {
     color: COLORS.subtitle,
-    fontSize: 16,
-    fontWeight: "600",
+    fontSize: 15,
   },
 
   saveText: {
     color: COLORS.accent,
-    fontSize: 16,
-    fontWeight: "800",
+    fontSize: 15,
+    fontWeight: "700",
   },
 
   titleInput: {
@@ -622,31 +619,35 @@ const styles = StyleSheet.create({
     marginTop: 6,
     marginBottom: 12,
     backgroundColor: COLORS.card,
-    borderRadius: 22,
-    paddingHorizontal: 20,
-    height: 60,
-    fontSize: 20,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    height: 54,
+    fontSize: 18,
     fontWeight: "700",
     color: COLORS.title,
+    borderWidth: 1,
+    borderColor: COLORS.border,
   },
 
   contentInput: {
     marginHorizontal: 20,
     backgroundColor: COLORS.card,
-    borderRadius: 22,
-    paddingHorizontal: 20,
-    paddingTop: 18,
-    paddingBottom: 18,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingTop: 14,
+    paddingBottom: 14,
     minHeight: 220,
     fontSize: 16,
     lineHeight: 24,
     color: COLORS.title,
+    borderWidth: 1,
+    borderColor: COLORS.border,
   },
 
   deleteButton: {
     margin: 20,
-    height: 54,
-    borderRadius: 20,
+    height: 52,
+    borderRadius: 13,
     backgroundColor: COLORS.badgeBg,
     alignItems: "center",
     justifyContent: "center",
@@ -654,7 +655,7 @@ const styles = StyleSheet.create({
 
   deleteButtonText: {
     color: COLORS.badgeText,
-    fontSize: 16,
-    fontWeight: "800",
+    fontSize: 15,
+    fontWeight: "700",
   },
 });

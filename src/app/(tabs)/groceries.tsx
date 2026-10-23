@@ -41,21 +41,21 @@ const categories = ["Groceries", "Other"] as const;
 
 // Theme tokens matched to the Expenses / Chores / Notes screens
 const COLORS = {
-  background: "#FBF9F6",
+  background: "#FFFBF7",
   card: "#FFFFFF",
-  title: "#14131A",
-  subtitle: "#7D7B86",
-  muted: "#A3A1AB",
-  lavender: "#E3DAFC",
-  lavenderText: "#2E2A44",
-  accent: "#7566D9",
-  skyBlue: "#D6EAFB",
-  skyBlueText: "#1F4F7A",
-  mint: "#DDF2E3",
-  mintText: "#2F7D4F",
-  badgeBg: "#F8D9E6",
-  badgeText: "#A8416B",
-  chip: "#EFECE7",
+  title: "#4A4458",
+  subtitle: "#8A8398",
+  muted: "#8A8398",
+  lavender: "#E3D9FF",
+  lavenderText: "#4A4458",
+  accent: "#8A8398",
+  skyBlue: "#D6ECFF",
+  skyBlueText: "#4A4458",
+  badgeBg: "#FFD9E8",
+  badgeText: "#4A4458",
+  chip: "#F3F1F7",
+  mint: "#D4F5E0",
+  border: "#EEE9F5",
 };
 
 export default function GroceriesScreen() {
@@ -415,15 +415,14 @@ const styles = StyleSheet.create({
   },
 
   title: {
-    fontSize: 42,
-    fontWeight: "800",
+    fontSize: 30,
+    fontWeight: "700",
     color: COLORS.title,
-    letterSpacing: -1,
   },
 
   subtitle: {
     marginTop: 4,
-    fontSize: 17,
+    fontSize: 14,
     color: COLORS.subtitle,
   },
 
@@ -434,21 +433,23 @@ const styles = StyleSheet.create({
     marginHorizontal: 20,
     padding: 8,
     backgroundColor: COLORS.card,
-    borderRadius: 28,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: COLORS.border,
   },
 
   input: {
     flex: 1,
-    height: 50,
-    paddingHorizontal: 16,
-    fontSize: 17,
+    height: 48,
+    paddingHorizontal: 12,
+    fontSize: 16,
     color: COLORS.title,
   },
 
   addButton: {
-    width: 50,
-    height: 50,
-    borderRadius: 22,
+    width: 48,
+    height: 48,
+    borderRadius: 15,
     backgroundColor: COLORS.lavender,
     alignItems: "center",
     justifyContent: "center",
@@ -467,25 +468,28 @@ const styles = StyleSheet.create({
   },
 
   categoryButton: {
-    paddingHorizontal: 20,
-    paddingVertical: 11,
-    borderRadius: 18,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 20,
+    borderWidth: 1.5,
     backgroundColor: COLORS.chip,
+    borderColor: "#E3E0EA",
   },
 
   categoryButtonSelected: {
-    backgroundColor: COLORS.skyBlue,
+    backgroundColor: COLORS.badgeBg,
+    borderColor: COLORS.badgeBg,
   },
 
   categoryText: {
-    fontSize: 15,
-    fontWeight: "700",
-    color: COLORS.subtitle,
+    fontSize: 14,
+    fontWeight: "600",
+    color: COLORS.title,
   },
 
   categoryTextSelected: {
-    color: COLORS.skyBlueText,
-    fontWeight: "800",
+    color: COLORS.title,
+    fontWeight: "600",
   },
 
   // LIST
@@ -506,29 +510,29 @@ const styles = StyleSheet.create({
   sectionRow: {
     flexDirection: "row",
     alignItems: "center",
-    marginBottom: 14,
+    marginBottom: 12,
   },
 
   sectionTitle: {
-    fontSize: 24,
-    fontWeight: "800",
+    fontSize: 19,
+    fontWeight: "700",
     color: COLORS.title,
   },
 
   badge: {
-    minWidth: 28,
-    height: 28,
+    minWidth: 27,
+    height: 27,
     borderRadius: 14,
     backgroundColor: COLORS.badgeBg,
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: 8,
-    marginLeft: 12,
+    marginLeft: 9,
   },
 
   badgeText: {
-    fontSize: 14,
-    fontWeight: "800",
+    fontSize: 13,
+    fontWeight: "700",
     color: COLORS.badgeText,
   },
 
@@ -536,10 +540,10 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     backgroundColor: COLORS.card,
-    borderRadius: 24,
-    paddingHorizontal: 20,
-    paddingVertical: 18,
-    marginBottom: 12,
+    borderRadius: 16,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    marginBottom: 10,
   },
 
   itemMain: {
@@ -549,11 +553,11 @@ const styles = StyleSheet.create({
   },
 
   checkbox: {
-    width: 30,
-    height: 30,
+    width: 28,
+    height: 28,
     borderRadius: 10,
     borderWidth: 2,
-    borderColor: "#D5D2CC",
+    borderColor: "#E3E0EA",
     alignItems: "center",
     justifyContent: "center",
     marginRight: 14,
@@ -566,7 +570,7 @@ const styles = StyleSheet.create({
 
   itemText: {
     flex: 1,
-    fontSize: 18,
+    fontSize: 16,
     fontWeight: "700",
     color: COLORS.title,
   },
@@ -601,16 +605,16 @@ const styles = StyleSheet.create({
   },
 
   emptyTitle: {
-    fontSize: 24,
-    fontWeight: "800",
+    fontSize: 21,
+    fontWeight: "700",
     color: COLORS.title,
     textAlign: "center",
     marginBottom: 8,
   },
 
   emptyText: {
-    fontSize: 16,
-    lineHeight: 23,
+    fontSize: 15,
+    lineHeight: 21,
     color: COLORS.subtitle,
     textAlign: "center",
   },
@@ -620,12 +624,12 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.lavender,
     paddingHorizontal: 26,
     paddingVertical: 14,
-    borderRadius: 24,
+    borderRadius: 15,
   },
 
   houseButtonText: {
     color: COLORS.lavenderText,
-    fontSize: 16,
-    fontWeight: "800",
+    fontSize: 15,
+    fontWeight: "700",
   },
 });
