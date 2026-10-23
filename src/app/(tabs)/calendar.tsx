@@ -186,10 +186,13 @@ export default function CalendarScreen() {
   const [connectingGoogle, setConnectingGoogle] = useState(false);
 
   const [request, response, promptAsync] = Google.useAuthRequest({
-    clientId: process.env.EXPO_PUBLIC_GOOGLE_CLIENT_ID,
-    redirectUri: makeRedirectUri(),
-    scopes: ["https://www.googleapis.com/auth/calendar.readonly"],
-  });
+  clientId: process.env.EXPO_PUBLIC_GOOGLE_CLIENT_ID,
+  redirectUri:
+    Platform.OS === "web"
+      ? window.location.origin
+      : makeRedirectUri(),
+  scopes: ["https://www.googleapis.com/auth/calendar.readonly"],
+});
 
   const [houseId, setHouseId] = useState<string | null>(null);
   const [loadingHouse, setLoadingHouse] = useState(true);
