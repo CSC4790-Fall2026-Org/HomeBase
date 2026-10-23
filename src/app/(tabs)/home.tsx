@@ -29,25 +29,27 @@ type Member = {
 };
 
 // Theme tokens matched to the Expenses / Chores / Notes / Groceries screens
+
 const COLORS = {
-  background: "#FBF9F6",
+  background: "#FFFBF7",
   card: "#FFFFFF",
-  title: "#14131A",
-  subtitle: "#7D7B86",
-  muted: "#A3A1AB",
-  lavender: "#E3DAFC",
-  lavenderText: "#2E2A44",
-  accent: "#7566D9",
-  skyBlue: "#D6EAFB",
-  skyBlueText: "#1F4F7A",
-  mint: "#DDF2E3",
-  mintText: "#2F7D4F",
-  badgeBg: "#F8D9E6",
-  badgeText: "#A8416B",
-  chip: "#EFECE7",
-  peach: "#FDE6D2",
-  butter: "#FBF0C9",
+  title: "#4A4458",
+  subtitle: "#8A8398",
+  muted: "#8A8398",
+  body: "#4A4458",
+  lavender: "#E3D9FF",
+  lavenderText: "#4A4458",
+  accent: "#4A4458",
+  skyBlue: "#D6ECFF",
+  skyBlueText: "#4A4458",
+  badgeBg: "#FFD9E8",
+  badgeText: "#4A4458",
+  chip: "#F3F1F7",
+  mint: "#D4F5E0",
+  mintText: "#356B4A",
+  border: "#EEE9F5",
 };
+
 
 export default function HomeScreen() {
   const { user } = useAuth();
@@ -324,6 +326,7 @@ export default function HomeScreen() {
   );
 }
 
+
 const styles = StyleSheet.create({
   container: {
     flex: 1,
@@ -331,9 +334,9 @@ const styles = StyleSheet.create({
   },
 
   content: {
-    padding: 20,
+    paddingHorizontal: 20,
     paddingTop: 70,
-    paddingBottom: 140, // clears the floating settings button
+    paddingBottom: 140,
   },
 
   loadingContainer: {
@@ -350,7 +353,7 @@ const styles = StyleSheet.create({
   // HEADER
   header: {
     flexDirection: "row",
-    alignItems: "flex-start",
+    alignItems: "center",
     justifyContent: "space-between",
     marginBottom: 28,
   },
@@ -361,96 +364,93 @@ const styles = StyleSheet.create({
   },
 
   greeting: {
-    fontSize: 42,
-    fontWeight: "800",
+    fontSize: 30,
+    fontWeight: "700",
     color: COLORS.title,
-    letterSpacing: -1,
   },
 
   headerSubtitle: {
     marginTop: 4,
-    fontSize: 17,
+    fontSize: 14,
     color: COLORS.subtitle,
   },
 
   accountButton: {
-    marginTop: 10,
-    paddingVertical: 11,
-    paddingHorizontal: 18,
-    borderRadius: 18,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    borderRadius: 13,
     backgroundColor: COLORS.chip,
   },
 
   accountButtonText: {
-    fontSize: 15,
-    fontWeight: "800",
+    fontSize: 14,
+    fontWeight: "600",
     color: COLORS.subtitle,
   },
 
   // HOUSE CARD
   houseCard: {
     backgroundColor: COLORS.lavender,
-    borderRadius: 28,
-    paddingHorizontal: 24,
-    paddingVertical: 26,
-    marginBottom: 14,
+    borderRadius: 16,
+    paddingHorizontal: 20,
+    paddingVertical: 22,
+    marginBottom: 12,
   },
 
   smallLabel: {
-    fontSize: 16,
-    fontWeight: "700",
-    color: COLORS.accent,
+    fontSize: 14,
+    fontWeight: "600",
+    color: COLORS.lavenderText,
     marginBottom: 6,
   },
 
   houseName: {
-    fontSize: 32,
-    fontWeight: "800",
+    fontSize: 25,
+    fontWeight: "700",
     color: COLORS.lavenderText,
-    letterSpacing: -0.5,
   },
 
   memberCount: {
     marginTop: 6,
-    fontSize: 17,
+    fontSize: 14,
     color: COLORS.lavenderText,
-    opacity: 0.7,
+    opacity: 0.8,
   },
 
   // INVITE CARD
   inviteCard: {
     backgroundColor: COLORS.card,
-    borderRadius: 28,
-    paddingHorizontal: 22,
-    paddingVertical: 22,
-    marginBottom: 32,
+    borderRadius: 16,
+    paddingHorizontal: 18,
+    paddingVertical: 20,
+    marginBottom: 28,
   },
 
   inviteLabel: {
-    fontSize: 22,
-    fontWeight: "800",
+    fontSize: 19,
+    fontWeight: "700",
     color: COLORS.title,
     marginBottom: 6,
   },
 
   inviteDescription: {
-    fontSize: 16,
-    lineHeight: 23,
+    fontSize: 14,
+    lineHeight: 21,
     color: COLORS.subtitle,
-    marginBottom: 18,
+    marginBottom: 16,
   },
 
   codeBox: {
-    borderRadius: 20,
-    paddingVertical: 18,
+    borderRadius: 13,
+    paddingVertical: 16,
     alignItems: "center",
     backgroundColor: COLORS.skyBlue,
   },
 
   codeText: {
-    fontSize: 28,
-    fontWeight: "800",
-    letterSpacing: 6,
+    fontSize: 24,
+    fontWeight: "700",
+    letterSpacing: 5,
     color: COLORS.skyBlueText,
   },
 
@@ -462,33 +462,33 @@ const styles = StyleSheet.create({
   sectionRow: {
     flexDirection: "row",
     alignItems: "center",
-    marginBottom: 14,
+    marginBottom: 12,
   },
 
   sectionTitle: {
-    fontSize: 24,
-    fontWeight: "800",
+    fontSize: 19,
+    fontWeight: "700",
     color: COLORS.title,
   },
 
   sectionTitleSolo: {
-    marginBottom: 14,
+    marginBottom: 12,
   },
 
   badge: {
-    minWidth: 28,
-    height: 28,
+    minWidth: 27,
+    height: 27,
     borderRadius: 14,
     backgroundColor: COLORS.badgeBg,
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: 8,
-    marginLeft: 12,
+    marginLeft: 9,
   },
 
   badgeText: {
-    fontSize: 14,
-    fontWeight: "800",
+    fontSize: 13,
+    fontWeight: "700",
     color: COLORS.badgeText,
   },
 
@@ -497,25 +497,25 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     backgroundColor: COLORS.card,
-    borderRadius: 24,
-    paddingHorizontal: 18,
-    paddingVertical: 16,
-    marginBottom: 12,
+    borderRadius: 16,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    marginBottom: 10,
   },
 
   avatar: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
+    width: 44,
+    height: 44,
+    borderRadius: 14,
     backgroundColor: COLORS.lavender,
     alignItems: "center",
     justifyContent: "center",
-    marginRight: 14,
+    marginRight: 12,
   },
 
   avatarText: {
-    fontSize: 19,
-    fontWeight: "800",
+    fontSize: 17,
+    fontWeight: "700",
     color: COLORS.lavenderText,
   },
 
@@ -524,46 +524,46 @@ const styles = StyleSheet.create({
   },
 
   memberName: {
-    fontSize: 18,
-    fontWeight: "800",
+    fontSize: 16,
+    fontWeight: "700",
     color: COLORS.title,
   },
 
   memberEmail: {
     marginTop: 3,
-    fontSize: 15,
+    fontSize: 13,
     color: COLORS.muted,
   },
 
   youPill: {
     backgroundColor: COLORS.mint,
-    borderRadius: 14,
-    paddingHorizontal: 14,
-    paddingVertical: 7,
+    borderRadius: 11,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
   },
 
   youText: {
-    fontSize: 14,
-    fontWeight: "800",
+    fontSize: 12,
+    fontWeight: "700",
     color: COLORS.mintText,
   },
 
   emptyCard: {
     backgroundColor: COLORS.card,
-    borderRadius: 24,
-    padding: 22,
+    borderRadius: 16,
+    padding: 20,
   },
 
   emptyTitle: {
-    fontSize: 20,
-    fontWeight: "800",
+    fontSize: 18,
+    fontWeight: "700",
     color: COLORS.title,
     marginBottom: 6,
   },
 
   emptyText: {
-    fontSize: 16,
-    lineHeight: 23,
+    fontSize: 15,
+    lineHeight: 21,
     color: COLORS.subtitle,
   },
 
@@ -577,34 +577,34 @@ const styles = StyleSheet.create({
   actionCard: {
     width: "48%",
     backgroundColor: COLORS.card,
-    borderRadius: 28,
-    padding: 20,
-    marginBottom: 14,
+    borderRadius: 16,
+    padding: 16,
+    marginBottom: 12,
   },
 
   actionIconWrap: {
-    width: 52,
-    height: 52,
-    borderRadius: 18,
+    width: 46,
+    height: 46,
+    borderRadius: 14,
     alignItems: "center",
     justifyContent: "center",
-    marginBottom: 16,
+    marginBottom: 12,
   },
 
   actionEmoji: {
-    fontSize: 26,
+    fontSize: 23,
   },
 
   actionTitle: {
-    fontSize: 19,
-    fontWeight: "800",
+    fontSize: 16,
+    fontWeight: "700",
     color: COLORS.title,
   },
 
   actionSubtitle: {
     marginTop: 4,
-    fontSize: 14,
-    lineHeight: 20,
+    fontSize: 13,
+    lineHeight: 19,
     color: COLORS.subtitle,
   },
 });

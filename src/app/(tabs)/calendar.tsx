@@ -1,5 +1,5 @@
-import * as Google from "expo-auth-session/providers/google";
 import { makeRedirectUri } from "expo-auth-session";
+import * as Google from "expo-auth-session/providers/google";
 import * as DocumentPicker from "expo-document-picker";
 import * as FileSystem from "expo-file-system/legacy";
 import * as WebBrowser from "expo-web-browser";
@@ -77,22 +77,27 @@ const PALETTE = [
 ];
 
 // Theme tokens matched to the Expenses / Chores / Notes / Groceries / Home screens
+
 const COLORS = {
-  background: "#FBF9F6",
+  background: "#FFFBF7",
   card: "#FFFFFF",
-  title: "#14131A",
-  subtitle: "#7D7B86",
-  muted: "#A3A1AB",
-  lavender: "#E3DAFC",
-  lavenderText: "#2E2A44",
-  accent: "#7566D9",
-  skyBlue: "#D6EAFB",
-  skyBlueText: "#1F4F7A",
-  badgeBg: "#F8D9E6",
-  badgeText: "#A8416B",
-  chip: "#EFECE7",
-  line: "#D5D2CC",
+  title: "#4A4458",
+  subtitle: "#8A8398",
+  muted: "#8A8398",
+  body: "#4A4458",
+  lavender: "#E3D9FF",
+  lavenderText: "#4A4458",
+  accent: "#4A4458",
+  skyBlue: "#D6ECFF",
+  skyBlueText: "#4A4458",
+  badgeBg: "#FFD9E8",
+  badgeText: "#4A4458",
+  chip: "#F3F1F7",
+  mint: "#D4F5E0",
+  border: "#EEE9F5",
+  line: "#EEE9F5",
 };
+
 
 // --------------------------------------------------
 // HELPERS
@@ -1089,394 +1094,398 @@ export default function CalendarScreen() {
 // --------------------------------------------------
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: COLORS.background,
-  },
+container: {
+  flex: 1,
+  backgroundColor: COLORS.background,
+},
 
-  scrollContent: {
-    paddingBottom: 140, // clears the floating settings button
-  },
+scrollContent: {
+  paddingBottom: 140,
+},
 
-  center: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: COLORS.background,
-    padding: 28,
-  },
+center: {
+  flex: 1,
+  alignItems: "center",
+  justifyContent: "center",
+  backgroundColor: COLORS.background,
+  padding: 28,
+},
 
-  horizontalPad: {
-    paddingHorizontal: 20,
-  },
+horizontalPad: {
+  paddingHorizontal: 20,
+},
 
-  pressed: {
-    opacity: 0.75,
-  },
+pressed: {
+  opacity: 0.75,
+},
 
-  // HEADER
-  header: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    justifyContent: "space-between",
-    paddingHorizontal: 20,
-    paddingTop: 16,
-    marginBottom: 24,
-  },
+// HEADER — matches Notes
+header: {
+  flexDirection: "row",
+  alignItems: "center",
+  justifyContent: "space-between",
+  paddingHorizontal: 20,
+  paddingTop: 16,
+  marginBottom: 24,
+},
 
-  headerText: {
-    flex: 1,
-    paddingRight: 12,
-    paddingTop: 4,
-  },
+headerText: {
+  flex: 1,
+  paddingRight: 12,
+},
 
-  title: {
-    fontSize: 42,
-    fontWeight: "800",
-    color: COLORS.title,
-    letterSpacing: -1,
-  },
+title: {
+  fontSize: 30,
+  fontWeight: "700",
+  color: COLORS.title,
+},
 
-  subtitle: {
-    fontSize: 17,
-    color: COLORS.subtitle,
-    marginTop: 4,
-  },
+subtitle: {
+  fontSize: 14,
+  color: COLORS.subtitle,
+  marginTop: 4,
+},
 
-  addButton: {
-    backgroundColor: COLORS.lavender,
-    borderRadius: 24,
-    paddingHorizontal: 24,
-    paddingVertical: 14,
-    alignItems: "center",
-    justifyContent: "center",
-  },
+addButton: {
+  backgroundColor: COLORS.lavender,
+  minWidth: 118,
+  minHeight: 54,
+  paddingHorizontal: 16,
+  paddingVertical: 9,
+  borderRadius: 15,
+  alignItems: "center",
+  justifyContent: "center",
+},
 
-  addButtonPlus: {
-    fontSize: 24,
-    fontWeight: "600",
-    color: COLORS.lavenderText,
-    lineHeight: 26,
-  },
+addButtonPlus: {
+  fontSize: 22,
+  lineHeight: 23,
+  color: COLORS.lavenderText,
+},
 
-  addButtonText: {
-    fontSize: 16,
-    fontWeight: "800",
-    color: COLORS.lavenderText,
-  },
+addButtonText: {
+  fontSize: 13,
+  fontWeight: "700",
+  color: COLORS.lavenderText,
+},
 
-  // GOOGLE / IMPORT
-  googleButton: {
-    backgroundColor: COLORS.skyBlue,
-    borderRadius: 20,
-    paddingVertical: 16,
-    alignItems: "center",
-    justifyContent: "center",
-  },
+// GOOGLE / IMPORT
+googleButton: {
+  backgroundColor: COLORS.skyBlue,
+  borderRadius: 15,
+  paddingVertical: 15,
+  paddingHorizontal: 12,
+  alignItems: "center",
+  justifyContent: "center",
+},
 
-  googleButtonText: {
-    color: COLORS.skyBlueText,
-    fontSize: 16,
-    fontWeight: "800",
-  },
+googleButtonText: {
+  color: COLORS.skyBlueText,
+  fontSize: 14,
+  fontWeight: "700",
+},
 
-  importHint: {
-    fontSize: 14,
-    lineHeight: 20,
-    color: COLORS.muted,
-    marginTop: 10,
-    marginBottom: 22,
-  },
+importHint: {
+  fontSize: 13,
+  lineHeight: 20,
+  color: COLORS.muted,
+  marginTop: 10,
+  marginBottom: 22,
+},
 
-  // VIEW TOGGLE
-  viewToggle: {
-    flexDirection: "row",
-    marginHorizontal: 20,
-    marginBottom: 16,
-    backgroundColor: COLORS.chip,
-    borderRadius: 22,
-    padding: 4,
-  },
+// VIEW TOGGLE
+viewToggle: {
+  flexDirection: "row",
+  marginHorizontal: 20,
+  marginBottom: 16,
+  backgroundColor: COLORS.chip,
+  borderRadius: 15,
+  padding: 4,
+},
 
-  viewToggleButton: {
-    flex: 1,
-    paddingVertical: 11,
-    borderRadius: 18,
-    alignItems: "center",
-  },
+viewToggleButton: {
+  flex: 1,
+  paddingVertical: 10,
+  borderRadius: 12,
+  alignItems: "center",
+},
 
-  viewToggleButtonActive: {
-    backgroundColor: COLORS.skyBlue,
-  },
+viewToggleButtonActive: {
+  backgroundColor: COLORS.skyBlue,
+},
 
-  viewToggleText: {
-    fontSize: 15,
-    color: COLORS.subtitle,
-    fontWeight: "700",
-  },
+viewToggleText: {
+  fontSize: 14,
+  color: COLORS.subtitle,
+  fontWeight: "600",
+},
 
-  viewToggleTextActive: {
-    color: COLORS.skyBlueText,
-    fontWeight: "800",
-  },
+viewToggleTextActive: {
+  color: COLORS.skyBlueText,
+  fontWeight: "700",
+},
 
-  // CALENDAR CARD
-  calendarContainer: {
-    marginHorizontal: 20,
-    backgroundColor: COLORS.card,
-    borderRadius: 28,
-    padding: 10,
-    overflow: "hidden",
-  },
+// CALENDAR CARD
+calendarContainer: {
+  marginHorizontal: 20,
+  backgroundColor: COLORS.card,
+  borderRadius: 16,
+  padding: 10,
+  overflow: "hidden",
+},
 
-  weekHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: 12,
-    paddingHorizontal: 4,
-  },
+weekHeader: {
+  flexDirection: "row",
+  alignItems: "center",
+  justifyContent: "space-between",
+  marginBottom: 12,
+  paddingHorizontal: 4,
+},
 
-  weekHeaderText: {
-    flex: 1,
-    textAlign: "center",
-    fontSize: 15,
-    fontWeight: "800",
-    color: COLORS.title,
-    paddingHorizontal: 6,
-  },
+weekHeaderText: {
+  flex: 1,
+  textAlign: "center",
+  fontSize: 14,
+  fontWeight: "700",
+  color: COLORS.title,
+  paddingHorizontal: 6,
+},
 
-  dayNav: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: 12,
-  },
+dayNav: {
+  flexDirection: "row",
+  alignItems: "center",
+  justifyContent: "space-between",
+  marginBottom: 12,
+},
 
-  dayNavArrow: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    backgroundColor: COLORS.chip,
-    alignItems: "center",
-    justifyContent: "center",
-  },
+dayNavArrow: {
+  width: 38,
+  height: 38,
+  borderRadius: 12,
+  backgroundColor: COLORS.chip,
+  alignItems: "center",
+  justifyContent: "center",
+},
 
-  dayNavArrowText: {
-    fontSize: 28,
-    color: COLORS.title,
-    lineHeight: 30,
-  },
+dayNavArrowText: {
+  fontSize: 26,
+  color: COLORS.title,
+  lineHeight: 30,
+},
 
-  dayNavLabel: {
-    fontSize: 17,
-    fontWeight: "800",
-    color: COLORS.title,
-  },
+dayNavLabel: {
+  fontSize: 16,
+  fontWeight: "700",
+  color: COLORS.title,
+},
 
-  // EVENTS
-  eventSection: {
-    marginHorizontal: 20,
-    marginTop: 32,
-  },
+// EVENTS
+eventSection: {
+  marginHorizontal: 20,
+  marginTop: 28,
+},
 
-  sectionRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginBottom: 14,
-  },
+sectionRow: {
+  flexDirection: "row",
+  alignItems: "center",
+  marginBottom: 12,
+},
 
-  sectionTitle: {
-    fontSize: 24,
-    fontWeight: "800",
-    color: COLORS.title,
-  },
+sectionTitle: {
+  fontSize: 19,
+  fontWeight: "700",
+  color: COLORS.title,
+},
 
-  badge: {
-    minWidth: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: COLORS.badgeBg,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 8,
-    marginLeft: 12,
-  },
+badge: {
+  minWidth: 27,
+  height: 27,
+  borderRadius: 14,
+  backgroundColor: COLORS.badgeBg,
+  alignItems: "center",
+  justifyContent: "center",
+  paddingHorizontal: 8,
+  marginLeft: 9,
+},
 
-  badgeText: {
-    fontSize: 14,
-    fontWeight: "800",
-    color: COLORS.badgeText,
-  },
+badgeText: {
+  fontSize: 13,
+  fontWeight: "700",
+  color: COLORS.badgeText,
+},
 
-  eventCard: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: COLORS.card,
-    borderRadius: 24,
-    marginBottom: 12,
-    paddingHorizontal: 18,
-    paddingVertical: 18,
-  },
+eventCard: {
+  flexDirection: "row",
+  alignItems: "center",
+  backgroundColor: COLORS.card,
+  borderRadius: 16,
+  marginBottom: 10,
+  paddingHorizontal: 16,
+  paddingVertical: 16,
+},
 
-  eventColor: {
-    width: 8,
-    alignSelf: "stretch",
-    borderRadius: 4,
-    marginRight: 14,
-  },
+eventColor: {
+  width: 5,
+  alignSelf: "stretch",
+  borderRadius: 4,
+  marginRight: 12,
+},
 
-  eventInfo: {
-    flex: 1,
-  },
+eventInfo: {
+  flex: 1,
+},
 
-  eventTitle: {
-    fontSize: 19,
-    fontWeight: "800",
-    color: COLORS.title,
-    marginBottom: 4,
-  },
+eventTitle: {
+  fontSize: 16,
+  fontWeight: "700",
+  color: COLORS.title,
+  marginBottom: 4,
+},
 
-  eventDetails: {
-    fontSize: 15,
-    color: COLORS.subtitle,
-    marginTop: 2,
-  },
+eventDetails: {
+  fontSize: 13,
+  lineHeight: 19,
+  color: COLORS.body,
+  marginTop: 2,
+},
 
-  eventOwner: {
-    fontSize: 15,
-    color: COLORS.muted,
-    marginTop: 4,
-  },
+eventOwner: {
+  fontSize: 12,
+  color: COLORS.muted,
+  marginTop: 5,
+},
 
-  deleteButton: {
-    backgroundColor: COLORS.badgeBg,
-    borderRadius: 14,
-    paddingHorizontal: 14,
-    paddingVertical: 9,
-    marginLeft: 10,
-  },
+deleteButton: {
+  backgroundColor: COLORS.badgeBg,
+  borderRadius: 13,
+  paddingHorizontal: 12,
+  paddingVertical: 9,
+  marginLeft: 8,
+},
 
-  deleteButtonText: {
-    color: COLORS.badgeText,
-    fontSize: 14,
-    fontWeight: "800",
-  },
+deleteButtonText: {
+  color: COLORS.badgeText,
+  fontSize: 13,
+  fontWeight: "700",
+},
 
-  // EMPTY STATES
-  emptyCard: {
-    backgroundColor: COLORS.card,
-    borderRadius: 24,
-    padding: 22,
-  },
+// EMPTY STATES
+emptyCard: {
+  backgroundColor: COLORS.card,
+  borderRadius: 16,
+  padding: 20,
+},
 
-  emptyCardTitle: {
-    fontSize: 20,
-    fontWeight: "800",
-    color: COLORS.title,
-    marginBottom: 6,
-  },
+emptyCardTitle: {
+  fontSize: 18,
+  fontWeight: "700",
+  color: COLORS.title,
+  marginBottom: 6,
+},
 
-  emptyTitle: {
-    fontSize: 24,
-    fontWeight: "800",
-    color: COLORS.title,
-    textAlign: "center",
-    marginBottom: 8,
-  },
+emptyTitle: {
+  fontSize: 21,
+  fontWeight: "700",
+  color: COLORS.title,
+  textAlign: "center",
+  marginBottom: 8,
+},
 
-  emptyText: {
-    fontSize: 16,
-    lineHeight: 23,
-    color: COLORS.subtitle,
-  },
+emptyText: {
+  fontSize: 15,
+  lineHeight: 21,
+  color: COLORS.subtitle,
+  textAlign: "center",
+},
 
-  // MODAL
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: "rgba(20, 19, 26, 0.4)",
-    justifyContent: "flex-end",
-  },
+// MODAL
+modalOverlay: {
+  flex: 1,
+  backgroundColor: "rgba(74, 68, 88, 0.35)",
+  justifyContent: "flex-end",
+},
 
-  modal: {
-    backgroundColor: COLORS.background,
-    borderTopLeftRadius: 32,
-    borderTopRightRadius: 32,
-    padding: 24,
-    paddingBottom: 36,
-  },
+modal: {
+  backgroundColor: COLORS.background,
+  borderTopLeftRadius: 24,
+  borderTopRightRadius: 24,
+  padding: 24,
+  paddingBottom: 36,
+},
 
-  modalTitle: {
-    fontSize: 28,
-    fontWeight: "800",
-    color: COLORS.title,
-    marginBottom: 20,
-  },
+modalTitle: {
+  fontSize: 22,
+  fontWeight: "700",
+  color: COLORS.title,
+  marginBottom: 20,
+},
 
-  inputLabel: {
-    fontSize: 15,
-    fontWeight: "700",
-    color: COLORS.subtitle,
-    marginBottom: 8,
-    marginLeft: 4,
-  },
+inputLabel: {
+  fontSize: 14,
+  fontWeight: "600",
+  color: COLORS.subtitle,
+  marginBottom: 8,
+  marginLeft: 4,
+},
 
-  input: {
-    borderRadius: 18,
-    paddingHorizontal: 16,
-    height: 54,
-    fontSize: 16,
-    color: COLORS.title,
-    marginBottom: 16,
-    backgroundColor: COLORS.card,
-  },
+input: {
+  borderRadius: 12,
+  borderWidth: 1,
+  borderColor: COLORS.border,
+  paddingHorizontal: 14,
+  height: 54,
+  fontSize: 16,
+  color: COLORS.title,
+  marginBottom: 16,
+  backgroundColor: COLORS.card,
+},
 
-  timeRow: {
-    flexDirection: "row",
-    gap: 12,
-  },
+timeRow: {
+  flexDirection: "row",
+  gap: 12,
+},
 
-  timeInputContainer: {
-    flex: 1,
-  },
+timeInputContainer: {
+  flex: 1,
+},
 
-  modalButtonRow: {
-    flexDirection: "row",
-    gap: 12,
-    marginTop: 6,
-  },
+modalButtonRow: {
+  flexDirection: "row",
+  gap: 12,
+  marginTop: 6,
+},
 
-  cancelButton: {
-    flex: 1,
-    backgroundColor: COLORS.chip,
-    borderRadius: 20,
-    height: 54,
-    alignItems: "center",
-    justifyContent: "center",
-  },
+cancelButton: {
+  flex: 1,
+  backgroundColor: COLORS.chip,
+  borderRadius: 13,
+  height: 52,
+  alignItems: "center",
+  justifyContent: "center",
+},
 
-  cancelButtonText: {
-    color: COLORS.subtitle,
-    fontSize: 16,
-    fontWeight: "800",
-  },
+cancelButtonText: {
+  color: COLORS.subtitle,
+  fontSize: 15,
+  fontWeight: "700",
+},
 
-  saveButton: {
-    flex: 1,
-    backgroundColor: COLORS.lavender,
-    borderRadius: 20,
-    height: 54,
-    alignItems: "center",
-    justifyContent: "center",
-  },
+saveButton: {
+  flex: 1,
+  backgroundColor: COLORS.lavender,
+  borderRadius: 13,
+  height: 52,
+  alignItems: "center",
+  justifyContent: "center",
+},
 
-  saveButtonDisabled: {
-    opacity: 0.5,
-  },
+saveButtonDisabled: {
+  opacity: 0.5,
+},
 
-  saveButtonText: {
-    color: COLORS.lavenderText,
-    fontSize: 16,
-    fontWeight: "800",
-  },
+saveButtonText: {
+  color: COLORS.lavenderText,
+  fontSize: 15,
+  fontWeight: "700",
+}
 });
