@@ -21,6 +21,25 @@ import {
 import { useAuth } from "@/context/AuthContext";
 import { db } from "@/services/firebase";
 
+const COLORS = {
+  background: "#FFFBF7",
+  card: "#FFFFFF",
+  title: "#4A4458",
+  subtitle: "#8A8398",
+  muted: "#8A8398",
+  body: "#4A4458",
+  lavender: "#E3D9FF",
+  lavenderText: "#4A4458",
+  accent: "#4A4458",
+  skyBlue: "#D6ECFF",
+  skyBlueText: "#4A4458",
+  badgeBg: "#FFD9E8",
+  badgeText: "#4A4458",
+  chip: "#F3F1F7",
+  mint: "#D4F5E0",
+  border: "#EEE9F5",
+};
+
 function generateInviteCode() {
   const characters = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
@@ -119,7 +138,6 @@ export default function HouseScreen() {
 
       setLoading(false);
 
-      // Short confirmation popup
       Alert.alert(
         "House created!",
         `Invite code: ${code}`,
@@ -235,6 +253,8 @@ export default function HouseScreen() {
   return (
     <View style={styles.container}>
       <View style={styles.header}>
+        <Text style={styles.eyebrow}>HOMEBASE</Text>
+
         <Text style={styles.title}>Your House</Text>
 
         <Text style={styles.subtitle}>
@@ -243,7 +263,18 @@ export default function HouseScreen() {
       </View>
 
       <View style={styles.card}>
-        <Text style={styles.cardTitle}>Create a House</Text>
+        <View style={styles.cardHeading}>
+          <View style={styles.createIcon}>
+            <Text style={styles.iconText}>⌂</Text>
+          </View>
+
+          <View style={styles.cardHeadingText}>
+            <Text style={styles.cardTitle}>Create a House</Text>
+            <Text style={styles.cardDescription}>
+              Start your shared home space.
+            </Text>
+          </View>
+        </View>
 
         <Text style={styles.label}>House name</Text>
 
@@ -251,17 +282,24 @@ export default function HouseScreen() {
           value={houseName}
           onChangeText={setHouseName}
           placeholder="e.g. HomeBase"
-          placeholderTextColor="#999"
+          placeholderTextColor={COLORS.muted}
           style={styles.input}
+          selectionColor={COLORS.accent}
+          returnKeyType="done"
         />
 
         <Pressable
-          style={styles.button}
+          style={({ pressed }) => [
+            styles.button,
+            styles.createButton,
+            pressed && styles.pressed,
+            loading && styles.disabledButton,
+          ]}
           onPress={createHouse}
           disabled={loading}
         >
           {loading ? (
-            <ActivityIndicator color="#fff" />
+            <ActivityIndicator color={COLORS.lavenderText} />
           ) : (
             <Text style={styles.buttonText}>
               Create House
@@ -272,14 +310,25 @@ export default function HouseScreen() {
 
       <View style={styles.divider}>
         <View style={styles.line} />
-
-        <Text style={styles.or}>OR</Text>
-
+        <View style={styles.orPill}>
+          <Text style={styles.or}>OR</Text>
+        </View>
         <View style={styles.line} />
       </View>
 
       <View style={styles.card}>
-        <Text style={styles.cardTitle}>Join a House</Text>
+        <View style={styles.cardHeading}>
+          <View style={styles.joinIcon}>
+            <Text style={styles.iconText}>↗</Text>
+          </View>
+
+          <View style={styles.cardHeadingText}>
+            <Text style={styles.cardTitle}>Join a House</Text>
+            <Text style={styles.cardDescription}>
+              Already have an invite code?
+            </Text>
+          </View>
+        </View>
 
         <Text style={styles.label}>Invite code</Text>
 
@@ -287,18 +336,27 @@ export default function HouseScreen() {
           value={inviteCode}
           onChangeText={setInviteCode}
           placeholder="Enter 6-character code"
-          placeholderTextColor="#999"
+          placeholderTextColor={COLORS.muted}
           autoCapitalize="characters"
-          style={styles.input}
+          autoCorrect={false}
+          maxLength={6}
+          style={[styles.input, styles.inviteInput]}
+          selectionColor={COLORS.accent}
+          returnKeyType="done"
         />
 
         <Pressable
-          style={styles.button}
+          style={({ pressed }) => [
+            styles.button,
+            styles.joinButton,
+            pressed && styles.pressed,
+            loading && styles.disabledButton,
+          ]}
           onPress={joinHouse}
           disabled={loading}
         >
           {loading ? (
-            <ActivityIndicator color="#fff" />
+            <ActivityIndicator color={COLORS.skyBlueText} />
           ) : (
             <Text style={styles.buttonText}>
               Join House
@@ -306,6 +364,10 @@ export default function HouseScreen() {
           )}
         </Pressable>
       </View>
+
+      <Text style={styles.footer}>
+        A little space to make home feel like yours.
+      </Text>
     </View>
   );
 }
@@ -313,98 +375,188 @@ export default function HouseScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#F7F7F5",
-    padding: 24,
+    backgroundColor: COLORS.background,
+    paddingHorizontal: 24,
     justifyContent: "center",
+    paddingTop: 24,
+    paddingBottom: 24,
   },
 
   header: {
-    marginBottom: 28,
+    marginBottom: 26,
+  },
+
+  eyebrow: {
+    fontSize: 11,
+    fontWeight: "700",
+    letterSpacing: 2,
+    color: COLORS.subtitle,
+    marginBottom: 10,
   },
 
   title: {
-    fontSize: 32,
+    fontSize: 30,
     fontWeight: "700",
-    color: "#111",
+    color: COLORS.title,
     marginBottom: 8,
   },
 
   subtitle: {
-    fontSize: 16,
-    color: "#666",
-    lineHeight: 23,
+    fontSize: 14,
+    color: COLORS.subtitle,
+    lineHeight: 22,
   },
 
   card: {
-    backgroundColor: "#fff",
-    borderRadius: 18,
+    backgroundColor: COLORS.card,
+    borderRadius: 16,
     padding: 20,
-    marginBottom: 18,
-    shadowColor: "#000",
-    shadowOpacity: 0.05,
+    marginBottom: 14,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    shadowColor: COLORS.title,
+    shadowOpacity: 0.035,
     shadowRadius: 10,
     shadowOffset: {
       width: 0,
-      height: 4,
+      height: 3,
     },
     elevation: 2,
   },
 
+  cardHeading: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginBottom: 22,
+  },
+
+  cardHeadingText: {
+    flex: 1,
+  },
+
+  createIcon: {
+    width: 46,
+    height: 46,
+    borderRadius: 14,
+    backgroundColor: COLORS.lavender,
+    alignItems: "center",
+    justifyContent: "center",
+    marginRight: 13,
+  },
+
+  joinIcon: {
+    width: 46,
+    height: 46,
+    borderRadius: 14,
+    backgroundColor: COLORS.skyBlue,
+    alignItems: "center",
+    justifyContent: "center",
+    marginRight: 13,
+  },
+
+  iconText: {
+    fontSize: 25,
+    fontWeight: "600",
+    color: COLORS.title,
+  },
+
   cardTitle: {
-    fontSize: 21,
+    fontSize: 19,
     fontWeight: "700",
-    color: "#111",
-    marginBottom: 18,
+    color: COLORS.title,
+    marginBottom: 4,
+  },
+
+  cardDescription: {
+    fontSize: 13,
+    lineHeight: 18,
+    color: COLORS.subtitle,
   },
 
   label: {
     fontSize: 14,
     fontWeight: "600",
-    color: "#555",
-    marginBottom: 7,
+    color: COLORS.title,
+    marginBottom: 8,
   },
 
   input: {
     height: 50,
     borderWidth: 1,
-    borderColor: "#DDD",
+    borderColor: COLORS.border,
     borderRadius: 12,
     paddingHorizontal: 14,
-    fontSize: 16,
-    color: "#111",
-    backgroundColor: "#FAFAFA",
+    fontSize: 15,
+    color: COLORS.body,
+    backgroundColor: COLORS.background,
     marginBottom: 14,
+  },
+
+  inviteInput: {
+    letterSpacing: 1.5,
   },
 
   button: {
     height: 50,
     borderRadius: 12,
-    backgroundColor: "#111",
     alignItems: "center",
     justifyContent: "center",
   },
 
+  createButton: {
+    backgroundColor: COLORS.lavender,
+  },
+
+  joinButton: {
+    backgroundColor: COLORS.skyBlue,
+  },
+
   buttonText: {
-    color: "#fff",
-    fontSize: 16,
+    color: COLORS.title,
+    fontSize: 15,
     fontWeight: "700",
+  },
+
+  pressed: {
+    opacity: 0.75,
+  },
+
+  disabledButton: {
+    opacity: 0.7,
   },
 
   divider: {
     flexDirection: "row",
     alignItems: "center",
-    marginBottom: 18,
+    marginBottom: 14,
+    marginTop: 1,
   },
 
   line: {
     flex: 1,
     height: 1,
-    backgroundColor: "#DDD",
+    backgroundColor: COLORS.border,
+  },
+
+  orPill: {
+    marginHorizontal: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 10,
+    backgroundColor: COLORS.chip,
   },
 
   or: {
-    marginHorizontal: 12,
-    color: "#888",
-    fontWeight: "600",
+    color: COLORS.muted,
+    fontSize: 11,
+    fontWeight: "700",
+    letterSpacing: 1,
+  },
+
+  footer: {
+    marginTop: 8,
+    textAlign: "center",
+    color: COLORS.muted,
+    fontSize: 12,
   },
 });
