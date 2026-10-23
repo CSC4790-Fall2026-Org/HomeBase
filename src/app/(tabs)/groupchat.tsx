@@ -61,19 +61,21 @@ const REACTION_EMOJIS = ["❤️", "😂", "😮", "😢", "👍", "🔥"];
 
 // Theme tokens matched to the rest of the app
 const COLORS = {
-  background: "#FBF9F6",
+  background: "#FFFBF7",
   card: "#FFFFFF",
-  title: "#14131A",
-  subtitle: "#7D7B86",
-  muted: "#A3A1AB",
-  lavender: "#E3DAFC",
-  lavenderText: "#2E2A44",
-  accent: "#7566D9",
-  skyBlue: "#D6EAFB",
-  skyBlueText: "#1F4F7A",
-  badgeBg: "#F8D9E6",
-  badgeText: "#A8416B",
-  chip: "#EFECE7",
+  title: "#4A4458",
+  subtitle: "#8A8398",
+  muted: "#8A8398",
+  lavender: "#E3D9FF",
+  lavenderText: "#4A4458",
+  accent: "#8A8398",
+  skyBlue: "#D6ECFF",
+  skyBlueText: "#4A4458",
+  badgeBg: "#FFD9E8",
+  badgeText: "#4A4458",
+  chip: "#F3F1F7",
+  border: "#EEE9F5",
+  mint: "#D4F5E0",
 };
 
 export default function ChatScreen() {
@@ -684,14 +686,13 @@ const styles = StyleSheet.create({
     paddingBottom: 16,
   },
   headerTitle: {
-    fontSize: 42,
-    fontWeight: "800",
+    fontSize: 30,
+    fontWeight: "700",
     color: COLORS.title,
-    letterSpacing: -1,
   },
   headerSubtitle: {
     marginTop: 4,
-    fontSize: 17,
+    fontSize: 14,
     color: COLORS.subtitle,
   },
 
@@ -703,34 +704,36 @@ const styles = StyleSheet.create({
   otherRow: { alignSelf: "flex-start", alignItems: "flex-start" },
 
   senderName: {
-    fontSize: 14,
-    fontWeight: "700",
-    color: COLORS.muted,
+    fontSize: 13,
+    fontWeight: "600",
+    color: COLORS.subtitle,
     marginBottom: 5,
     marginLeft: 8,
   },
 
   bubble: {
-    paddingHorizontal: 18,
-    paddingVertical: 13,
-    borderRadius: 24,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderRadius: 20,
   },
   mediaBubble: { padding: 5 },
 
   myBubble: {
     backgroundColor: COLORS.lavender,
-    borderBottomRightRadius: 8,
+    borderBottomRightRadius: 6,
   },
   otherBubble: {
     backgroundColor: COLORS.card,
-    borderBottomLeftRadius: 8,
+    borderBottomLeftRadius: 6,
+    borderWidth: 1,
+    borderColor: COLORS.border,
   },
 
-  messageText: { fontSize: 17, lineHeight: 23 },
+  messageText: { fontSize: 16, lineHeight: 22 },
   myMessageText: { color: COLORS.lavenderText },
   otherMessageText: { color: COLORS.title },
 
-  mediaImage: { width: 220, height: 220, borderRadius: 20 },
+  mediaImage: { width: 220, height: 220, borderRadius: 16 },
 
   // REACTIONS
   reactionPicker: {
@@ -741,6 +744,8 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     marginTop: 8,
     gap: 6,
+    borderWidth: 1,
+    borderColor: COLORS.border,
   },
   reactionPickerEmoji: { paddingHorizontal: 4 },
   reactionPickerEmojiText: { fontSize: 24 },
@@ -756,16 +761,21 @@ const styles = StyleSheet.create({
   reactionPill: {
     backgroundColor: COLORS.chip,
     borderRadius: 14,
+    borderWidth: 1.5,
+    borderColor: "#E3E0EA",
     paddingHorizontal: 10,
     paddingVertical: 4,
   },
-  reactionPillActive: { backgroundColor: COLORS.skyBlue },
+  reactionPillActive: {
+    backgroundColor: COLORS.badgeBg,
+    borderColor: COLORS.badgeBg,
+  },
   reactionPillText: {
     fontSize: 14,
-    fontWeight: "700",
+    fontWeight: "600",
     color: COLORS.subtitle,
   },
-  reactionPillTextActive: { color: COLORS.skyBlueText },
+  reactionPillTextActive: { color: COLORS.title },
 
   uploadingBanner: {
     flexDirection: "row",
@@ -774,7 +784,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingVertical: 10,
   },
-  uploadingText: { fontSize: 15, color: COLORS.subtitle },
+  uploadingText: { fontSize: 14, color: COLORS.subtitle },
 
   // EMPTY STATES
   empty: {
@@ -785,21 +795,21 @@ const styles = StyleSheet.create({
     paddingHorizontal: 30,
   },
   emptyTitle: {
-    fontSize: 24,
-    fontWeight: "800",
+    fontSize: 21,
+    fontWeight: "700",
     color: COLORS.title,
     textAlign: "center",
   },
   emptyText: {
     marginTop: 8,
-    fontSize: 16,
-    lineHeight: 23,
+    fontSize: 15,
+    lineHeight: 21,
     color: COLORS.subtitle,
     textAlign: "center",
   },
   message: {
-    fontSize: 16,
-    lineHeight: 23,
+    fontSize: 15,
+    lineHeight: 21,
     color: COLORS.subtitle,
     textAlign: "center",
     marginTop: 8,
@@ -809,12 +819,12 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.lavender,
     paddingHorizontal: 26,
     paddingVertical: 14,
-    borderRadius: 24,
+    borderRadius: 15,
   },
   buttonText: {
     color: COLORS.lavenderText,
-    fontWeight: "800",
-    fontSize: 16,
+    fontWeight: "700",
+    fontSize: 15,
   },
 
   // INPUT BAR
@@ -851,35 +861,37 @@ const styles = StyleSheet.create({
     paddingHorizontal: 18,
     paddingTop: 14,
     paddingBottom: 14,
-    fontSize: 17,
+    fontSize: 16,
     color: COLORS.title,
+    borderWidth: 1,
+    borderColor: COLORS.border,
   },
 
   sendButton: {
     height: 48,
     paddingHorizontal: 20,
     borderRadius: 24,
-    backgroundColor: COLORS.lavender,
+    backgroundColor: COLORS.mint,
     alignItems: "center",
     justifyContent: "center",
   },
-  sendButtonDisabled: { opacity: 0.5 },
+  sendButtonDisabled: { opacity: 0.6 },
   sendText: {
-    color: COLORS.lavenderText,
-    fontWeight: "800",
-    fontSize: 16,
+    color: COLORS.title,
+    fontWeight: "700",
+    fontSize: 15,
   },
 
   // ATTACH MENU
   modalOverlay: {
     flex: 1,
-    backgroundColor: "rgba(20, 19, 26, 0.4)",
+    backgroundColor: "rgba(74, 68, 88, 0.35)",
     justifyContent: "flex-end",
   },
   attachMenu: {
     backgroundColor: COLORS.background,
     margin: 16,
-    borderRadius: 28,
+    borderRadius: 24,
     padding: 10,
   },
   attachOption: {
@@ -898,7 +910,7 @@ const styles = StyleSheet.create({
   },
   attachIcon: { fontSize: 22 },
   attachOptionText: {
-    fontSize: 17,
+    fontSize: 16,
     fontWeight: "700",
     color: COLORS.title,
   },
@@ -906,13 +918,13 @@ const styles = StyleSheet.create({
   // GIF PICKER
   gifModalOverlay: {
     flex: 1,
-    backgroundColor: "rgba(20, 19, 26, 0.4)",
+    backgroundColor: "rgba(74, 68, 88, 0.35)",
     justifyContent: "flex-end",
   },
   gifModalCard: {
     backgroundColor: COLORS.background,
-    borderTopLeftRadius: 32,
-    borderTopRightRadius: 32,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
     padding: 20,
     maxHeight: "70%",
   },
@@ -923,8 +935,8 @@ const styles = StyleSheet.create({
     marginBottom: 14,
   },
   gifModalTitle: {
-    fontSize: 24,
-    fontWeight: "800",
+    fontSize: 19,
+    fontWeight: "700",
     color: COLORS.title,
   },
   gifCloseButton: {
@@ -934,28 +946,30 @@ const styles = StyleSheet.create({
     paddingVertical: 9,
   },
   gifModalClose: {
-    fontSize: 15,
-    fontWeight: "800",
+    fontSize: 14,
+    fontWeight: "700",
     color: COLORS.subtitle,
   },
 
   gifSearchInput: {
     backgroundColor: COLORS.card,
-    borderRadius: 20,
-    paddingHorizontal: 18,
-    height: 52,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    height: 50,
     fontSize: 16,
     color: COLORS.title,
     marginBottom: 14,
+    borderWidth: 1,
+    borderColor: COLORS.border,
   },
   gifLoadingWrap: { paddingVertical: 40, alignItems: "center" },
   gifEmptyText: {
     textAlign: "center",
     color: COLORS.subtitle,
-    fontSize: 16,
+    fontSize: 15,
     paddingVertical: 30,
   },
 
   gifThumbWrap: { flex: 1 / 3, aspectRatio: 1, padding: 4 },
-  gifThumb: { flex: 1, borderRadius: 16 },
+  gifThumb: { flex: 1, borderRadius: 14 },
 });
