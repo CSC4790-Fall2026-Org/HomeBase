@@ -1,24 +1,24 @@
 import { Stack } from "expo-router";
 import {
-    addDoc,
-    collection,
-    deleteDoc,
-    doc,
-    getDoc,
-    onSnapshot,
-    serverTimestamp,
+  addDoc,
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  onSnapshot,
+  serverTimestamp,
 } from "firebase/firestore";
 import { useEffect, useMemo, useState } from "react";
 import {
-    ActivityIndicator,
-    Alert,
-    SafeAreaView,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    View,
+  ActivityIndicator,
+  Alert,
+  SafeAreaView,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
 } from "react-native";
 
 import { useAuth } from "@/context/AuthContext";
@@ -1281,26 +1281,11 @@ function formatFullDate(date: Date) {
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: "#F7F7F5",
-  },
+  container: { flex: 1, backgroundColor: "#FFFBF7" },
+  content: { padding: 20, paddingBottom: 50 },
 
-  content: {
-    padding: 20,
-    paddingBottom: 50,
-  },
-
-  loading: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-
-  loadingText: {
-    marginTop: 12,
-    color: "#777",
-  },
+  loading: { flex: 1, justifyContent: "center", alignItems: "center" },
+  loadingText: { marginTop: 12, color: "#8A8398" },
 
   header: {
     flexDirection: "row",
@@ -1308,23 +1293,9 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     marginBottom: 28,
   },
-
-  headerText: {
-    flex: 1,
-    paddingRight: 12,
-  },
-
-  title: {
-    fontSize: 32,
-    fontWeight: "700",
-    color: "#111",
-  },
-
-  subtitle: {
-    marginTop: 5,
-    color: "#777",
-    fontSize: 14,
-  },
+  headerText: { flex: 1, paddingRight: 12 },
+  title: { fontSize: 30, fontWeight: "700", color: "#4A4458" },
+  subtitle: { marginTop: 4, color: "#8A8398", fontSize: 14 },
 
   addButton: {
     backgroundColor: "#E3D9FF",
@@ -1336,21 +1307,25 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-
   addButtonPlus: { color: "#4A4458", fontSize: 22, lineHeight: 23 },
   addButtonText: { color: "#4A4458", fontSize: 13, fontWeight: "700" },
-
 
   sectionHeaderRow: {
     flexDirection: "row",
     alignItems: "center",
-    marginBottom: 12,
+    marginBottom: 10,
   },
-
   sectionTitle: {
     fontSize: 19,
     fontWeight: "700",
-    color: "#111",
+    color: "#4A4458",
+    marginBottom: 10,
+  },
+  sectionDescription: {
+    color: "#8A8398",
+    fontSize: 13,
+    lineHeight: 19,
+    marginBottom: 12,
   },
 
   countBadge: {
@@ -1358,40 +1333,24 @@ const styles = StyleSheet.create({
     minWidth: 27,
     height: 27,
     borderRadius: 14,
-    backgroundColor: "#F9DCE9",
+    backgroundColor: "#FFD9E8",
     alignItems: "center",
     justifyContent: "center",
+    marginBottom: 10,
   },
-
-  countText: {
-    color: "#A55378",
-    fontSize: 13,
-    fontWeight: "700",
-  },
+  countText: { color: "#4A4458", fontSize: 13, fontWeight: "700" },
 
   futureBadge: {
     marginLeft: 9,
     minWidth: 27,
     height: 27,
     borderRadius: 14,
-    backgroundColor: "#E5E5E0",
+    backgroundColor: "#F3F1F7",
     alignItems: "center",
     justifyContent: "center",
+    marginBottom: 10,
   },
-
-  futureBadgeText: {
-    color: "#555",
-    fontSize: 13,
-    fontWeight: "700",
-  },
-
-  sectionDescription: {
-    color: "#888",
-    fontSize: 13,
-    lineHeight: 19,
-    marginTop: -5,
-    marginBottom: 12,
-  },
+  futureBadgeText: { color: "#8A8398", fontSize: 13, fontWeight: "700" },
 
   emptyCard: {
     backgroundColor: "#fff",
@@ -1400,205 +1359,112 @@ const styles = StyleSheet.create({
     alignItems: "center",
     marginTop: 10,
   },
-
-  emptyEmoji: {
-    fontSize: 42,
-    marginBottom: 12,
-  },
-
-  emptyTitle: {
-    fontSize: 21,
-    fontWeight: "700",
-    color: "#111",
-  },
-
+  emptyEmoji: { fontSize: 42, marginBottom: 12 },
+  emptyTitle: { fontSize: 21, fontWeight: "700", color: "#4A4458" },
   emptyText: {
     textAlign: "center",
-    color: "#777",
+    color: "#8A8398",
     lineHeight: 21,
     marginTop: 8,
     marginBottom: 20,
   },
-
   emptyButton: {
-    backgroundColor: "#111",
-    borderRadius: 13,
+    backgroundColor: "#E3D9FF",
+    borderRadius: 15,
     paddingHorizontal: 18,
     paddingVertical: 13,
   },
-
-  emptyButtonText: {
-    color: "#fff",
-    fontWeight: "700",
-  },
+  emptyButtonText: { color: "#4A4458", fontWeight: "700" },
 
   allDoneCard: {
-    backgroundColor: "#fff",
-    borderRadius: 18,
-    padding: 18,
+    backgroundColor: "#D6ECFF",
+    borderRadius: 16,
+    padding: 16,
     marginBottom: 10,
     flexDirection: "row",
     alignItems: "center",
   },
-
-  allDoneEmoji: {
-    fontSize: 32,
-    marginRight: 14,
-  },
-
-  allDoneTitle: {
-    fontSize: 16,
-    fontWeight: "700",
-    color: "#111",
-  },
-
-  allDoneText: {
-    color: "#888",
-    marginTop: 3,
-    fontSize: 13,
-  },
+  allDoneEmoji: { fontSize: 32, marginRight: 14 },
+  allDoneTitle: { fontSize: 16, fontWeight: "700", color: "#4A4458" },
+  allDoneText: { color: "#8A8398", marginTop: 3, fontSize: 13 },
 
   choreCard: {
     backgroundColor: "#fff",
-    borderRadius: 18,
-    padding: 17,
-    marginBottom: 12,
+    borderRadius: 16,
+    padding: 16,
+    marginBottom: 10,
   },
-
-  choreTop: {
-    flexDirection: "row",
-    alignItems: "center",
-  },
-
-  choreInfo: {
-    flex: 1,
-    paddingRight: 12,
-  },
-
-  choreName: {
-    fontSize: 17,
-    fontWeight: "700",
-    color: "#111",
-  },
-
-  choreDetails: {
-    marginTop: 5,
-    color: "#777",
-    fontSize: 13,
-  },
+  choreTop: { flexDirection: "row", alignItems: "center" },
+  choreInfo: { flex: 1, paddingRight: 12 },
+  choreName: { fontSize: 16, fontWeight: "700", color: "#4A4458" },
+  choreDetails: { marginTop: 4, color: "#8A8398", fontSize: 13 },
 
   doneButton: {
-    backgroundColor: "#DDF3E4",
+    backgroundColor: "#D4F5E0",
     paddingHorizontal: 14,
     paddingVertical: 11,
-    borderRadius: 12,
+    borderRadius: 13,
   },
-
-  doneButtonText: {
-    color: "#3D805A",
-    fontWeight: "700",
-  },
+  doneButtonText: { color: "#4A4458", fontWeight: "700" },
 
   deleteText: {
-    color: "#999",
+    color: "#E8738A",
     fontSize: 12,
+    fontWeight: "600",
     marginTop: 14,
   },
+  nextDueText: { color: "#8A8398", fontSize: 12, marginTop: 10 },
 
-  nextDueText: {
-    color: "#999",
-    fontSize: 12,
-    marginTop: 10,
-  },
-
-  upcomingSection: {
-    marginTop: 25,
-  },
-
+  upcomingSection: { marginTop: 25 },
   upcomingCard: {
     backgroundColor: "#fff",
     borderRadius: 16,
     padding: 14,
-    marginBottom: 9,
+    marginBottom: 10,
     flexDirection: "row",
     alignItems: "center",
   },
-
   upcomingCheck: {
     width: 34,
     height: 34,
     borderRadius: 17,
-    backgroundColor: "#E8E8E3",
+    backgroundColor: "#F3F1F7",
     justifyContent: "center",
     alignItems: "center",
     marginRight: 12,
   },
-
-  upcomingCheckText: {
-    color: "#777",
-    fontWeight: "700",
-  },
-
-  upcomingInfo: {
-    flex: 1,
-  },
-
-  upcomingName: {
-    fontSize: 15,
-    fontWeight: "700",
-    color: "#222",
-  },
-
-  upcomingDetails: {
-    color: "#888",
-    fontSize: 12,
-    marginTop: 3,
-  },
-
+  upcomingCheckText: { color: "#8A8398", fontWeight: "700" },
+  upcomingInfo: { flex: 1 },
+  upcomingName: { fontSize: 16, fontWeight: "700", color: "#4A4458" },
+  upcomingDetails: { color: "#8A8398", fontSize: 13, marginTop: 3 },
   upcomingDate: {
-    color: "#555",
+    color: "#4A4458",
     fontSize: 12,
     marginTop: 5,
     fontWeight: "600",
   },
 
-  historySection: {
-    marginTop: 30,
-  },
-
+  historySection: { marginTop: 30 },
   historyCard: {
     backgroundColor: "#fff",
     borderRadius: 16,
     padding: 14,
-    marginBottom: 9,
+    marginBottom: 10,
     flexDirection: "row",
     alignItems: "center",
   },
-
   historyIcon: {
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: "#E8E8E3",
+    backgroundColor: "#D4F5E0",
     justifyContent: "center",
     alignItems: "center",
     marginRight: 12,
   },
-
-  historyInfo: {
-    flex: 1,
-  },
-
-  historyName: {
-    fontWeight: "600",
-    color: "#222",
-  },
-
-  historyDetails: {
-    color: "#888",
-    fontSize: 12,
-    marginTop: 3,
-  },
+  historyInfo: { flex: 1 },
+  historyName: { fontSize: 16, fontWeight: "700", color: "#4A4458" },
+  historyDetails: { color: "#8A8398", fontSize: 13, marginTop: 3 },
 
   screenHeader: {
     flexDirection: "row",
@@ -1608,186 +1474,118 @@ const styles = StyleSheet.create({
     paddingTop: 10,
     paddingBottom: 18,
   },
+  screenTitle: { fontSize: 17, fontWeight: "700", color: "#4A4458" },
+  cancelText: { color: "#8A8398", fontSize: 15 },
+  headerSpacer: { width: 55 },
 
-  screenTitle: {
-    fontSize: 19,
-    fontWeight: "700",
-    color: "#111",
-  },
-
-  cancelText: {
-    color: "#555",
-    fontSize: 15,
-    fontWeight: "600",
-  },
-
-  headerSpacer: {
-    width: 55,
-  },
-
-  searchContainer: {
-    paddingHorizontal: 20,
-    paddingBottom: 12,
-  },
-
+  searchContainer: { paddingHorizontal: 20, paddingBottom: 12 },
   searchInput: {
     backgroundColor: "#fff",
-    borderRadius: 14,
-    paddingHorizontal: 16,
+    borderRadius: 12,
+    paddingHorizontal: 14,
     paddingVertical: 13,
     fontSize: 16,
-    color: "#111",
+    color: "#4A4458",
+    borderWidth: 1,
+    borderColor: "#EEE9F5",
   },
 
-  pickerContent: {
-    paddingHorizontal: 20,
-    paddingBottom: 40,
-  },
-
+  pickerContent: { paddingHorizontal: 20, paddingBottom: 40 },
   choreOption: {
     backgroundColor: "#fff",
-    borderRadius: 15,
+    borderRadius: 16,
     paddingHorizontal: 17,
-    paddingVertical: 17,
-    marginBottom: 9,
+    paddingVertical: 16,
+    marginBottom: 10,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
   },
+  choreOptionText: { fontSize: 16, color: "#4A4458", fontWeight: "600" },
+  chevron: { fontSize: 26, color: "#8A8398" },
 
-  choreOptionText: {
-    fontSize: 16,
-    color: "#111",
-    fontWeight: "600",
-  },
-
-  chevron: {
-    fontSize: 26,
-    color: "#999",
-  },
-
-  noResults: {
-    alignItems: "center",
-    paddingTop: 30,
-  },
-
-  noResultsText: {
-    color: "#777",
-    marginBottom: 15,
-  },
-
+  noResults: { alignItems: "center", paddingTop: 30 },
+  noResultsText: { color: "#8A8398", marginBottom: 15 },
   otherButton: {
-    backgroundColor: "#111",
-    borderRadius: 13,
+    backgroundColor: "#E3D9FF",
+    borderRadius: 15,
     paddingHorizontal: 17,
     paddingVertical: 13,
   },
-
-  otherButtonText: {
-    color: "#fff",
-    fontWeight: "700",
-  },
+  otherButtonText: { color: "#4A4458", fontWeight: "700" },
 
   formLabel: {
     fontSize: 12,
     fontWeight: "700",
-    letterSpacing: 1,
-    color: "#777",
+    color: "#8A8398",
     marginTop: 18,
-    marginBottom: 9,
+    marginBottom: 8,
+    letterSpacing: 0.5,
   },
-
   chooseButton: {
     backgroundColor: "#fff",
-    borderRadius: 16,
-    padding: 17,
+    borderRadius: 12,
+    padding: 16,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
+    borderWidth: 1,
+    borderColor: "#EEE9F5",
   },
-
-  chooseButtonTitle: {
-    fontSize: 16,
-    fontWeight: "700",
-    color: "#111",
-  },
-
-  chooseButtonSubtitle: {
-    fontSize: 12,
-    color: "#888",
-    marginTop: 4,
-  },
+  chooseButtonTitle: { fontSize: 16, fontWeight: "700", color: "#4A4458" },
+  chooseButtonSubtitle: { fontSize: 12, color: "#8A8398", marginTop: 4 },
 
   textInput: {
     backgroundColor: "#fff",
-    borderRadius: 15,
-    paddingHorizontal: 16,
-    paddingVertical: 14,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 13,
     fontSize: 16,
-    color: "#111",
+    color: "#4A4458",
+    borderWidth: 1,
+    borderColor: "#EEE9F5",
   },
+  helperText: { color: "#8A8398", fontSize: 13, marginTop: 7 },
 
-  helperText: {
-    color: "#888",
-    fontSize: 12,
-    marginTop: 7,
+  optionGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
+  frequencyOption: {
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 20,
+    borderWidth: 1.5,
+    backgroundColor: "#F3F1F7",
+    borderColor: "#E3E0EA",
   },
-
-  optionGrid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 8,
-  },
-
   frequencyOptionSelected: {
-    backgroundColor: "#E8F2FF",
+    backgroundColor: "#FFD9E8",
+    borderColor: "#FFD9E8",
   },
+  frequencyText: { fontSize: 14, fontWeight: "600", color: "#4A4458" },
+  frequencyTextSelected: { color: "#4A4458" },
 
-  frequencyTextSelected: {
-    color: "#1766B7",
+  assignOption: {
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    backgroundColor: "#F3F1F7",
+    borderColor: "#E3E0EA",
+    marginBottom: 8,
   },
-  frequencyText: {
-    color: "#555",
-    fontSize: 13,
-    fontWeight: "600",
-  },
-
-  frequencyTextSelected: {
-    color: "#fff",
-  },
-
   assignOptionSelected: {
-    backgroundColor: "#F9DCE9",
+    backgroundColor: "#FFD9E8",
+    borderColor: "#FFD9E8",
   },
-
-  assignTextSelected: {
-    color: "#A55378",
-  },
-
-  assignText: {
-    color: "#444",
-    fontWeight: "600",
-  },
-
-  assignTextSelected: {
-    color: "#fff",
-  },
+  assignText: { fontSize: 14, fontWeight: "600", color: "#4A4458" },
+  assignTextSelected: { color: "#4A4458" },
 
   saveButton: {
-    backgroundColor: "#111",
-    borderRadius: 15,
-    paddingVertical: 17,
+    backgroundColor: "#D4F5E0",
+    borderRadius: 13,
+    paddingVertical: 15,
     alignItems: "center",
-    marginTop: 30,
+    marginTop: 28,
   },
-
-  saveButtonDisabled: {
-    opacity: 0.5,
-  },
-
-  saveButtonText: {
-    color: "#fff",
-    fontSize: 16,
-    fontWeight: "700",
-  },
+  saveButtonDisabled: { opacity: 0.6 },
+  saveButtonText: { color: "#4A4458", fontWeight: "700", fontSize: 15 },
 });
