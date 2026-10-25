@@ -1,3 +1,4 @@
+import * as Clipboard from "expo-clipboard";
 import { router } from "expo-router";
 import { signOut } from "firebase/auth";
 import { collection, doc, getDoc, onSnapshot } from "firebase/firestore";
@@ -48,8 +49,9 @@ const COLORS = {
   mint: "#D4F5E0",
   mintText: "#356B4A",
   border: "#EEE9F5",
+  butter: "#FFF3C4",
+  peach: "#FFE0CC",
 };
-
 
 export default function HomeScreen() {
   const { user } = useAuth();
@@ -57,6 +59,7 @@ export default function HomeScreen() {
   const [house, setHouse] = useState<HouseData | null>(null);
   const [members, setMembers] = useState<Member[]>([]);
   const [loading, setLoading] = useState(true);
+  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     if (!user) {
@@ -99,20 +102,20 @@ export default function HomeScreen() {
         const membersRef = collection(db, "houses", houseId, "members");
 
         unsubscribeMembers = onSnapshot(
-            membersRef,
-            (snapshot) => {
-              const memberList: Member[] = snapshot.docs.map((memberDoc) => ({
-                id: memberDoc.id,
-                ...memberDoc.data(),
-              }));
+          membersRef,
+          (snapshot) => {
+            const memberList: Member[] = snapshot.docs.map((memberDoc) => ({
+              id: memberDoc.id,
+              ...memberDoc.data(),
+            }));
 
-              setMembers(memberList);
-              setLoading(false);
-            },
-            (error) => {
-              console.error("Error loading members:", error);
-              setLoading(false);
-            }
+            setMembers(memberList);
+            setLoading(false);
+          },
+          (error) => {
+            console.error("Error loading members:", error);
+            setLoading(false);
+          }
         );
       } catch (error) {
         console.error("Error loading house:", error);
@@ -140,16 +143,29 @@ export default function HomeScreen() {
     }
   };
 
+  const handleCopyCode = async () => {
+    if (!house?.inviteCode) return;
+
+    try {
+      await Clipboard.setStringAsync(house.inviteCode);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch (error) {
+      console.error("Copy error:", error);
+      Alert.alert("Error", "We couldn't copy the code. Please try again.");
+    }
+  };
+
   if (loading) {
     return (
-        <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color={COLORS.accent} />
-        </View>
+      <View style={styles.loadingContainer}>
+        <ActivityIndicator size="large" color={COLORS.accent} />
+      </View>
     );
   }
 
   const firstName =
-      user?.displayName?.split(" ")[0] || user?.email?.split("@")[0] || "there";
+    user?.displayName?.split(" ")[0] || user?.email?.split("@")[0] || "there";
 
   const actions = [
     {
@@ -197,135 +213,141 @@ export default function HomeScreen() {
   ] as const;
 
   return (
-      <ScrollView
-          style={styles.container}
-          contentContainerStyle={styles.content}
-          showsVerticalScrollIndicator={false}
-      >
-        {/* Header */}
-        <View style={styles.header}>
-          <View style={styles.headerText}>
-            <Text style={styles.greeting}>Hi, {firstName}</Text>
-            <Text style={styles.headerSubtitle}>Welcome back to HomeBase</Text>
-          </View>
-
-          <Pressable
-              style={({ pressed }) => [
-                styles.accountButton,
-                pressed && styles.pressed,
-              ]}
-              onPress={handleSignOut}
-          >
-            <Text style={styles.accountButtonText}>Sign out</Text>
-          </Pressable>
+    <ScrollView
+      style={styles.container}
+      contentContainerStyle={styles.content}
+      showsVerticalScrollIndicator={false}
+    >
+      {/* Header */}
+      <View style={styles.header}>
+        <View style={styles.headerText}>
+          <Text style={styles.greeting}>Hi, {firstName}</Text>
+          <Text style={styles.headerSubtitle}>Welcome back to HomeBase</Text>
         </View>
 
-        {/* House Card */}
-        <View style={styles.houseCard}>
-          <Text style={styles.smallLabel}>Your house</Text>
+        <Pressable
+          style={({ pressed }) => [
+            styles.accountButton,
+            pressed && styles.pressed,
+          ]}
+          onPress={handleSignOut}
+        >
+          <Text style={styles.accountButtonText}>Sign out</Text>
+        </Pressable>
+      </View>
 
-          <Text style={styles.houseName}>{house?.name || "Your House"}</Text>
+      {/* House Card */}
+      <View style={styles.houseCard}>
+        <Text style={styles.smallLabel}>Your house</Text>
 
-          <Text style={styles.memberCount}>
-            {members.length} {members.length === 1 ? "member" : "members"}
+        <Text style={styles.houseName}>{house?.name || "Your House"}</Text>
+
+        <Text style={styles.memberCount}>
+          {members.length} {members.length === 1 ? "member" : "members"}
+        </Text>
+      </View>
+
+      {/* Invite Code */}
+      <View style={styles.inviteCard}>
+        <Text style={styles.inviteLabel}>House invite code</Text>
+
+        <Text style={styles.inviteDescription}>
+          Share this code with someone you want to invite to your house.
+        </Text>
+
+        <Pressable
+          style={({ pressed }) => [styles.codeBox, pressed && styles.pressed]}
+          onPress={handleCopyCode}
+          disabled={!house?.inviteCode}
+        >
+          <Text style={styles.codeText}>{house?.inviteCode || "------"}</Text>
+          <Text style={styles.copyHint}>
+            {copied ? "Copied!" : "Tap to copy"}
           </Text>
-        </View>
+        </Pressable>
+      </View>
 
-        {/* Invite Code */}
-        <View style={styles.inviteCard}>
-          <Text style={styles.inviteLabel}>House invite code</Text>
+      {/* Members */}
+      <View style={styles.section}>
+        <View style={styles.sectionRow}>
+          <Text style={styles.sectionTitle}>House Members</Text>
 
-          <Text style={styles.inviteDescription}>
-            Share this code with someone you want to invite to your house.
-          </Text>
-
-          <View style={styles.codeBox}>
-            <Text style={styles.codeText}>{house?.inviteCode || "------"}</Text>
-          </View>
-        </View>
-
-        {/* Members */}
-        <View style={styles.section}>
-          <View style={styles.sectionRow}>
-            <Text style={styles.sectionTitle}>House Members</Text>
-
-            {members.length > 0 && (
-                <View style={styles.badge}>
-                  <Text style={styles.badgeText}>{members.length}</Text>
-                </View>
-            )}
-          </View>
-
-          {members.length === 0 ? (
-              <View style={styles.emptyCard}>
-                <Text style={styles.emptyTitle}>No members yet</Text>
-
-                <Text style={styles.emptyText}>
-                  Share your invite code to add someone to your house.
-                </Text>
-              </View>
-          ) : (
-              members.map((member) => (
-                  <View key={member.id} style={styles.memberCard}>
-                    <View style={styles.avatar}>
-                      <Text style={styles.avatarText}>
-                        {(member.name || "?").charAt(0).toUpperCase()}
-                      </Text>
-                    </View>
-
-                    <View style={styles.memberInfo}>
-                      <Text style={styles.memberName}>
-                        {member.name || "House member"}
-                      </Text>
-
-                      {member.email ? (
-                          <Text style={styles.memberEmail}>{member.email}</Text>
-                      ) : null}
-                    </View>
-
-                    {member.userId === user?.uid && (
-                        <View style={styles.youPill}>
-                          <Text style={styles.youText}>You</Text>
-                        </View>
-                    )}
-                  </View>
-              ))
+          {members.length > 0 && (
+            <View style={styles.badge}>
+              <Text style={styles.badgeText}>{members.length}</Text>
+            </View>
           )}
         </View>
 
-        {/* Quick Actions */}
-        <View style={styles.section}>
-          <Text style={[styles.sectionTitle, styles.sectionTitleSolo]}>
-            Quick Actions
-          </Text>
+        {members.length === 0 ? (
+          <View style={styles.emptyCard}>
+            <Text style={styles.emptyTitle}>No members yet</Text>
 
-          <View style={styles.actionGrid}>
-            {actions.map((action) => (
-                <Pressable
-                    key={action.route}
-                    style={({ pressed }) => [
-                      styles.actionCard,
-                      pressed && styles.pressed,
-                    ]}
-                    onPress={() => router.push(action.route as any)}
-                >
-                  <View
-                      style={[styles.actionIconWrap, { backgroundColor: action.tint }]}
-                  >
-                    <Text style={styles.actionEmoji}>{action.emoji}</Text>
-                  </View>
-
-                  <Text style={styles.actionTitle}>{action.title}</Text>
-
-                  <Text style={styles.actionSubtitle}>{action.subtitle}</Text>
-                </Pressable>
-            ))}
+            <Text style={styles.emptyText}>
+              Share your invite code to add someone to your house.
+            </Text>
           </View>
+        ) : (
+          members.map((member) => (
+            <View key={member.id} style={styles.memberCard}>
+              <View style={styles.avatar}>
+                <Text style={styles.avatarText}>
+                  {(member.name || "?").charAt(0).toUpperCase()}
+                </Text>
+              </View>
+
+              <View style={styles.memberInfo}>
+                <Text style={styles.memberName}>
+                  {member.name || "House member"}
+                </Text>
+
+                {member.email ? (
+                  <Text style={styles.memberEmail}>{member.email}</Text>
+                ) : null}
+              </View>
+
+              {member.userId === user?.uid && (
+                <View style={styles.youPill}>
+                  <Text style={styles.youText}>You</Text>
+                </View>
+              )}
+            </View>
+          ))
+        )}
+      </View>
+
+      {/* Quick Actions */}
+      <View style={styles.section}>
+        <Text style={[styles.sectionTitle, styles.sectionTitleSolo]}>
+          Quick Actions
+        </Text>
+
+        <View style={styles.actionGrid}>
+          {actions.map((action) => (
+            <Pressable
+              key={action.route}
+              style={({ pressed }) => [
+                styles.actionCard,
+                pressed && styles.pressed,
+              ]}
+              onPress={() => router.push(action.route as any)}
+            >
+              <View
+                style={[styles.actionIconWrap, { backgroundColor: action.tint }]}
+              >
+                <Text style={styles.actionEmoji}>{action.emoji}</Text>
+              </View>
+
+              <Text style={styles.actionTitle}>{action.title}</Text>
+
+              <Text style={styles.actionSubtitle}>{action.subtitle}</Text>
+            </Pressable>
+          ))}
         </View>
-      </ScrollView>
+      </View>
+    </ScrollView>
   );
 }
-
 
 const styles = StyleSheet.create({
   container: {
@@ -423,7 +445,7 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     paddingHorizontal: 18,
     paddingVertical: 20,
-    marginBottom: 28,
+    marginBottom: 40,
   },
 
   inviteLabel: {
@@ -442,7 +464,7 @@ const styles = StyleSheet.create({
 
   codeBox: {
     borderRadius: 13,
-    paddingVertical: 16,
+    paddingVertical: 18,
     alignItems: "center",
     backgroundColor: COLORS.skyBlue,
   },
@@ -452,6 +474,14 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     letterSpacing: 5,
     color: COLORS.skyBlueText,
+  },
+
+  copyHint: {
+    marginTop: 6,
+    fontSize: 12,
+    fontWeight: "600",
+    color: COLORS.skyBlueText,
+    opacity: 0.7,
   },
 
   // SECTIONS

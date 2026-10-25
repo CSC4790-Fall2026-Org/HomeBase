@@ -12,7 +12,6 @@ import { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
-  SafeAreaView,
   ScrollView,
   StyleSheet,
   Text,
@@ -20,6 +19,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 
 import { useAuth } from "@/context/AuthContext";
 import { db } from "@/services/firebase";
@@ -34,18 +34,26 @@ type Member = {
 type OwedShare = {
   userId: string;
   name: string;
+  amount: number; // what this person owes
+  percent?: number;
 };
 
 type Expense = {
   id: string;
   description: string;
   amount: number;
-  perPersonShare: number;
+  perPersonShare?: number; // legacy, kept for old expenses
+  splitType?: "single" | "even" | "percent";
   paidBy?: string;
   paidByName?: string;
   owedBy?: OwedShare[];
   createdAt?: any;
 };
+
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
+const getShare = (expense: Expense, owed: OwedShare) =>
+  owed.amount ?? expense.perPersonShare ?? 0;
 
 export default function ExpensesScreen() {
   const { user } = useAuth();
@@ -61,6 +69,11 @@ export default function ExpensesScreen() {
   const [amount, setAmount] = useState("");
   const [selectedMemberIds, setSelectedMemberIds] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
+
+  const [mode, setMode] = useState<"single" | "split">("single");
+  const [splitType, setSplitType] = useState<"even" | "percent">("even");
+  const [includeMe, setIncludeMe] = useState(true);
+  const [percents, setPercents] = useState<Record<string, string>>({});
 
   const currentUserName =
     user?.displayName || user?.email?.split("@")[0] || "House member";
@@ -157,8 +170,7 @@ export default function ExpensesScreen() {
     [members, user]
   );
 
-  // Balance is always computed between the current user and one other member —
-  // never aggregated or shown between two other roommates.
+  // Running balance between the current user and each other member
   const balances = useMemo(() => {
     const result: Record<string, number> = {};
 
@@ -167,17 +179,16 @@ export default function ExpensesScreen() {
     });
 
     expenses.forEach((expense) => {
-      const share = expense.perPersonShare || 0;
-
       if (expense.paidBy === user?.uid) {
         expense.owedBy?.forEach((owed) => {
           if (result[owed.userId] !== undefined) {
-            result[owed.userId] += share;
+            result[owed.userId] += getShare(expense, owed);
           }
         });
-      } else if (expense.owedBy?.some((o) => o.userId === user?.uid)) {
-        if (expense.paidBy && result[expense.paidBy] !== undefined) {
-          result[expense.paidBy] -= share;
+      } else {
+        const mine = expense.owedBy?.find((o) => o.userId === user?.uid);
+        if (mine && expense.paidBy && result[expense.paidBy] !== undefined) {
+          result[expense.paidBy] -= getShare(expense, mine);
         }
       }
     });
@@ -189,15 +200,38 @@ export default function ExpensesScreen() {
     setDescription("");
     setAmount("");
     setSelectedMemberIds([]);
+    setMode("single");
+    setSplitType("even");
+    setIncludeMe(true);
+    setPercents({});
+  };
+
+  const changeMode = (next: "single" | "split") => {
+    setMode(next);
+    setSelectedMemberIds([]);
+    setPercents({});
   };
 
   const toggleMember = (memberId: string) => {
+    if (mode === "single") {
+      setSelectedMemberIds((prev) => (prev[0] === memberId ? [] : [memberId]));
+      return;
+    }
     setSelectedMemberIds((prev) =>
       prev.includes(memberId)
         ? prev.filter((id) => id !== memberId)
         : [...prev, memberId]
     );
   };
+
+  const parsedAmountPreview = parseFloat(amount) || 0;
+  const evenShareCount = selectedMemberIds.length + (includeMe ? 1 : 0);
+  const evenSharePreview =
+    evenShareCount > 0 ? parsedAmountPreview / evenShareCount : 0;
+  const totalPercent = selectedMemberIds.reduce(
+    (sum, id) => sum + (parseFloat(percents[id]) || 0),
+    0
+  );
 
   const addExpense = async () => {
     if (!user || !houseId) {
@@ -212,35 +246,60 @@ export default function ExpensesScreen() {
       Alert.alert("Missing info", "Add a short description for this expense.");
       return;
     }
-
     if (!parsedAmount || parsedAmount <= 0) {
       Alert.alert("Missing info", "Enter a valid amount.");
       return;
     }
-
     if (selectedMemberIds.length === 0) {
-      Alert.alert("Missing info", "Select at least one roommate who owes you.");
+      Alert.alert("Missing info", "Select who owes you.");
       return;
+    }
+
+    const nameFor = (id: string) => {
+      const m = otherMembers.find((x) => (x.userId || x.id) === id);
+      return m?.name || m?.email || "House member";
+    };
+
+    let owedBy: OwedShare[];
+    let type: "single" | "even" | "percent";
+
+    if (mode === "single") {
+      type = "single";
+      const id = selectedMemberIds[0];
+      owedBy = [{ userId: id, name: nameFor(id), amount: round2(parsedAmount) }];
+    } else if (splitType === "even") {
+      type = "even";
+      const each =
+        parsedAmount / (selectedMemberIds.length + (includeMe ? 1 : 0));
+      owedBy = selectedMemberIds.map((id) => ({
+        userId: id,
+        name: nameFor(id),
+        amount: round2(each),
+      }));
+    } else {
+      type = "percent";
+      if (totalPercent <= 0 || totalPercent > 100) {
+        Alert.alert("Check percents", "Percentages must total 100% or less.");
+        return;
+      }
+      owedBy = selectedMemberIds.map((id) => {
+        const pct = parseFloat(percents[id]) || 0;
+        return {
+          userId: id,
+          name: nameFor(id),
+          percent: pct,
+          amount: round2((parsedAmount * pct) / 100),
+        };
+      });
     }
 
     try {
       setSaving(true);
 
-      const owedBy: OwedShare[] = selectedMemberIds.map((id) => {
-        const member = otherMembers.find((m) => (m.userId || m.id) === id);
-        return {
-          userId: id,
-          name: member?.name || member?.email || "House member",
-        };
-      });
-
-      const shareCount = owedBy.length + 1; // you + selected roommates
-      const perPersonShare = parsedAmount / shareCount;
-
       await addDoc(collection(db, "houses", houseId, "expenses"), {
         description: trimmedDescription,
         amount: parsedAmount,
-        perPersonShare,
+        splitType: type,
         paidBy: user.uid,
         paidByName: currentUserName,
         owedBy,
@@ -316,6 +375,24 @@ export default function ExpensesScreen() {
               <View style={styles.headerSpacer} />
             </View>
 
+            <View style={styles.segment}>
+              {(["single", "split"] as const).map((m) => (
+                <TouchableOpacity
+                  key={m}
+                  style={[
+                    styles.segmentButton,
+                    mode === m && styles.segmentButtonActive,
+                  ]}
+                  onPress={() => changeMode(m)}
+                  activeOpacity={0.7}
+                >
+                  <Text style={styles.segmentText}>
+                    {m === "single" ? "One person" : "Split"}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+
             <Text style={styles.formLabel}>WHAT WAS IT FOR?</Text>
             <TextInput
               value={description}
@@ -325,7 +402,9 @@ export default function ExpensesScreen() {
               style={styles.textInput}
             />
 
-            <Text style={styles.formLabel}>TOTAL AMOUNT</Text>
+            <Text style={styles.formLabel}>
+              {mode === "single" ? "AMOUNT THEY OWE YOU" : "TOTAL BILL"}
+            </Text>
             <TextInput
               value={amount}
               onChangeText={setAmount}
@@ -335,7 +414,9 @@ export default function ExpensesScreen() {
               style={styles.textInput}
             />
 
-            <Text style={styles.formLabel}>WHO OWES YOU?</Text>
+            <Text style={styles.formLabel}>
+              {mode === "single" ? "WHO OWES YOU?" : "SPLIT BETWEEN"}
+            </Text>
             <View style={styles.chipRow}>
               {otherMembers.map((member) => {
                 const memberId = member.userId || member.id;
@@ -347,12 +428,7 @@ export default function ExpensesScreen() {
                     activeOpacity={0.7}
                     style={[styles.chip, selected && styles.chipSelected]}
                   >
-                    <Text
-                      style={[
-                        styles.chipText,
-                        selected && styles.chipTextSelected,
-                      ]}
-                    >
+                    <Text style={styles.chipText}>
                       {member.name || member.email || "House member"}
                     </Text>
                   </TouchableOpacity>
@@ -364,6 +440,80 @@ export default function ExpensesScreen() {
                 </Text>
               )}
             </View>
+
+            {mode === "split" && (
+              <>
+                <Text style={styles.formLabel}>HOW TO SPLIT</Text>
+                <View style={styles.segment}>
+                  {(["even", "percent"] as const).map((t) => (
+                    <TouchableOpacity
+                      key={t}
+                      style={[
+                        styles.segmentButton,
+                        splitType === t && styles.segmentButtonActive,
+                      ]}
+                      onPress={() => setSplitType(t)}
+                      activeOpacity={0.7}
+                    >
+                      <Text style={styles.segmentText}>
+                        {t === "even" ? "Evenly" : "By percent"}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+
+                {splitType === "even" ? (
+                  <>
+                    <TouchableOpacity
+                      style={styles.toggleRow}
+                      onPress={() => setIncludeMe((v) => !v)}
+                      activeOpacity={0.7}
+                    >
+                      <Text style={styles.helperText}>
+                        {includeMe ? "☑" : "☐"} Include me in the split
+                      </Text>
+                    </TouchableOpacity>
+                    {selectedMemberIds.length > 0 && parsedAmountPreview > 0 && (
+                      <Text style={styles.helperText}>
+                        Each person owes ${evenSharePreview.toFixed(2)}
+                      </Text>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    {selectedMemberIds.map((id) => {
+                      const m = otherMembers.find(
+                        (x) => (x.userId || x.id) === id
+                      );
+                      return (
+                        <View key={id} style={styles.percentRow}>
+                          <Text style={styles.chipText}>
+                            {m?.name || m?.email || "House member"}
+                          </Text>
+                          <TextInput
+                            value={percents[id] || ""}
+                            onChangeText={(t) =>
+                              setPercents((p) => ({ ...p, [id]: t }))
+                            }
+                            placeholder="0"
+                            placeholderTextColor="#999"
+                            keyboardType="decimal-pad"
+                            style={styles.percentInput}
+                          />
+                          <Text style={styles.chipText}>%</Text>
+                        </View>
+                      );
+                    })}
+                    {selectedMemberIds.length > 0 && (
+                      <Text style={styles.helperText}>
+                        Total: {totalPercent}% · Your share:{" "}
+                        {Math.max(0, 100 - totalPercent)}%
+                      </Text>
+                    )}
+                  </>
+                )}
+              </>
+            )}
 
             <TouchableOpacity
               style={[styles.saveButton, saving && styles.saveButtonDisabled]}
@@ -455,8 +605,13 @@ export default function ExpensesScreen() {
                   <Text style={styles.expenseDesc}>{expense.description}</Text>
                   <Text style={styles.expenseMeta}>
                     ${expense.amount?.toFixed(2)} paid by{" "}
-                    {expense.paidByName || "someone"} · split with{" "}
-                    {expense.owedBy?.map((o) => o.name).join(", ")}
+                    {expense.paidByName || "someone"}
+                    {" · "}
+                    {expense.owedBy
+                      ?.map(
+                        (o) => `${o.name} owes $${getShare(expense, o).toFixed(2)}`
+                      )
+                      .join(", ")}
                   </Text>
                 </View>
                 {expense.paidBy === user?.uid && (
@@ -503,8 +658,18 @@ const styles = StyleSheet.create({
   addButtonPlus: { color: "#4A4458", fontSize: 22, lineHeight: 23 },
   addButtonText: { color: "#4A4458", fontSize: 13, fontWeight: "700" },
 
-  sectionTitle: { fontSize: 19, fontWeight: "700", color: "#4A4458", marginBottom: 10 },
-  sectionDescription: { color: "#8A8398", fontSize: 13, lineHeight: 19, marginBottom: 12 },
+  sectionTitle: {
+    fontSize: 19,
+    fontWeight: "700",
+    color: "#4A4458",
+    marginBottom: 10,
+  },
+  sectionDescription: {
+    color: "#8A8398",
+    fontSize: 13,
+    lineHeight: 19,
+    marginBottom: 12,
+  },
 
   balanceCard: {
     backgroundColor: "#D6ECFF",
@@ -572,7 +737,41 @@ const styles = StyleSheet.create({
   },
   chipSelected: { backgroundColor: "#FFD9E8", borderColor: "#FFD9E8" },
   chipText: { fontSize: 14, fontWeight: "600", color: "#4A4458" },
-  chipTextSelected: { color: "#4A4458" },
+
+  segment: {
+    flexDirection: "row",
+    backgroundColor: "#F3F1F7",
+    borderRadius: 12,
+    padding: 4,
+    marginTop: 6,
+  },
+  segmentButton: {
+    flex: 1,
+    paddingVertical: 10,
+    borderRadius: 9,
+    alignItems: "center",
+  },
+  segmentButtonActive: { backgroundColor: "#E3D9FF" },
+  segmentText: { color: "#4A4458", fontWeight: "600", fontSize: 14 },
+  toggleRow: { marginTop: 4, marginBottom: 6 },
+  percentRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+    marginBottom: 8,
+  },
+  percentInput: {
+    backgroundColor: "#fff",
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: "#EEE9F5",
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    minWidth: 70,
+    textAlign: "right",
+    color: "#4A4458",
+  },
 
   saveButton: {
     backgroundColor: "#D4F5E0",
