@@ -1,12 +1,4 @@
-import { makeRedirectUri } from "expo-auth-session";
-import * as Google from "expo-auth-session/providers/google";
-import * as DocumentPicker from "expo-document-picker";
-import * as FileSystem from "expo-file-system/legacy";
-import * as WebBrowser from "expo-web-browser";
-
-import { fetchGoogleCalendarEvents } from "@/services/googleCalendar";
-
-WebBrowser.maybeCompleteAuthSession();
+import { router } from "expo-router";
 
 import {
   addDoc,
@@ -20,7 +12,7 @@ import {
   serverTimestamp,
 } from "firebase/firestore";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import {
   ActivityIndicator,
@@ -42,8 +34,9 @@ import { Calendar } from "react-native-calendars";
 import { useAuth } from "@/context/AuthContext";
 import { db } from "@/services/firebase";
 
-import CalendarTimeGrid from "@/components/CalendarTimeGrid";
-import { parseICSFile } from "@/services/calendarImport";
+// --------------------------------------------------
+// TYPES
+// --------------------------------------------------
 
 type Roommate = {
   id: string;
@@ -51,20 +44,38 @@ type Roommate = {
   color: string;
 };
 
+type Visibility = "private" | "house";
+
+type RecurrenceFrequency = "daily" | "weekly" | "monthly";
+
+type Recurrence = {
+  frequency: RecurrenceFrequency;
+  interval: number; // every N days / weeks / months
+  daysOfWeek?: number[]; // 0 (Sun) – 6 (Sat), weekly only
+  until: string; // "YYYY-MM-DD", inclusive — repeat stops after this date
+};
+
 type CalendarEvent = {
   id: string;
   title: string;
-  date: string;
-  startTime?: string;
+  startDate: string; // "YYYY-MM-DD"
+  endDate: string; // "YYYY-MM-DD" — same as startDate unless multi-day
+  startTime?: string; // "HH:MM", omitted when allDay
   endTime?: string;
+  allDay: boolean;
   location?: string;
-  allDay?: boolean;
+  visibility: Visibility;
   roommateId: string;
-  source?: "homebase" | "ics";
-  externalId?: string;
+  recurrence: Recurrence | null;
 };
 
-type ViewMode = "month" | "week" | "day";
+// One expanded instance of an event, anchored to the specific day it's
+// being shown for.
+type Occurrence = {
+  event: CalendarEvent;
+  occurrenceStart: string; // the start date of THIS instance (may differ
+  // from event.startDate for a recurring event)
+};
 
 // Colors are assigned in member join order.
 const PALETTE = [
@@ -76,8 +87,9 @@ const PALETTE = [
   "#F2B79F",
 ];
 
-// Theme tokens matched to the Expenses / Chores / Notes / Groceries / Home screens
+const WEEKDAY_LABELS = ["S", "M", "T", "W", "T", "F", "S"];
 
+// Theme tokens matched to the Expenses / Chores / Notes / Groceries / Home screens
 const COLORS = {
   background: "#FFFBF7",
   card: "#FFFFFF",
@@ -94,57 +106,64 @@ const COLORS = {
   badgeText: "#4A4458",
   chip: "#F3F1F7",
   mint: "#D4F5E0",
+  mintText: "#2F6B49",
   border: "#EEE9F5",
   line: "#EEE9F5",
 };
 
+// --------------------------------------------------
+// DATE HELPERS
+// --------------------------------------------------
 
-// --------------------------------------------------
-// HELPERS
-// --------------------------------------------------
+function pad2(n: number) {
+  return String(n).padStart(2, "0");
+}
+
+function toDateString(d: Date): string {
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+}
+
+function parseDate(dateString: string): Date {
+  return new Date(`${dateString}T00:00:00`);
+}
+
+function addDaysToDate(date: Date, days: number): Date {
+  const next = new Date(date);
+  next.setDate(next.getDate() + days);
+  return next;
+}
+
+function addDays(dateString: string, days: number): string {
+  return toDateString(addDaysToDate(parseDate(dateString), days));
+}
+
+function diffDays(a: string, b: string): number {
+  return Math.round(
+    (parseDate(b).getTime() - parseDate(a).getTime()) / 86400000
+  );
+}
 
 function getTodayString(): string {
-  const date = new Date();
-
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-
-  return `${year}-${month}-${day}`;
+  return toDateString(new Date());
 }
 
 function formatDayLabel(dateString: string): string {
-  const date = new Date(`${dateString}T12:00:00`);
-
-  return date.toLocaleDateString(undefined, {
+  return parseDate(dateString).toLocaleDateString(undefined, {
     weekday: "long",
     month: "long",
     day: "numeric",
   });
 }
 
-function getWeekDates(dateString: string): string[] {
-  const date = new Date(`${dateString}T12:00:00`);
-
-  const sunday = new Date(date);
-
-  sunday.setDate(date.getDate() - date.getDay());
-
-  return Array.from({ length: 7 }, (_, index) => {
-    const day = new Date(sunday);
-
-    day.setDate(sunday.getDate() + index);
-
-    const year = day.getFullYear();
-    const month = String(day.getMonth() + 1).padStart(2, "0");
-    const dateNumber = String(day.getDate()).padStart(2, "0");
-
-    return `${year}-${month}-${dateNumber}`;
+function formatShortDate(dateString: string): string {
+  return parseDate(dateString).toLocaleDateString(undefined, {
+    month: "short",
+    day: "numeric",
   });
 }
 
-// Alert.alert does not work as a normal confirmation dialog
-// on Expo web, so use window.confirm there.
+// Alert.alert does not work as a normal confirmation dialog on Expo web,
+// so use window.confirm there.
 function confirmAction(message: string): Promise<boolean> {
   if (Platform.OS === "web") {
     return Promise.resolve(window.confirm(message));
@@ -152,26 +171,126 @@ function confirmAction(message: string): Promise<boolean> {
 
   return new Promise((resolve) => {
     Alert.alert(
-        "Are you sure?",
-        message,
-        [
-          {
-            text: "Cancel",
-            style: "cancel",
-            onPress: () => resolve(false),
-          },
-          {
-            text: "Delete",
-            style: "destructive",
-            onPress: () => resolve(true),
-          },
-        ],
+      "Are you sure?",
+      message,
+      [
+        { text: "Cancel", style: "cancel", onPress: () => resolve(false) },
         {
-          cancelable: true,
-          onDismiss: () => resolve(false),
-        }
+          text: "Delete",
+          style: "destructive",
+          onPress: () => resolve(true),
+        },
+      ],
+      { cancelable: true, onDismiss: () => resolve(false) }
     );
   });
+}
+
+// --------------------------------------------------
+// RECURRENCE EXPANSION
+//
+// Each event is stored once, even if it repeats. This walks a date
+// window and returns the start date of every instance that overlaps it
+// (an instance can be multi-day, so "overlaps" accounts for that span).
+// --------------------------------------------------
+
+function getOccurrenceStarts(
+  event: CalendarEvent,
+  rangeStart: string,
+  rangeEnd: string
+): string[] {
+  const spanDays = Math.max(0, diffDays(event.startDate, event.endDate));
+  const windowStart = addDays(rangeStart, -spanDays);
+  const starts: string[] = [];
+
+  if (!event.recurrence) {
+    if (event.startDate <= rangeEnd && event.endDate >= rangeStart) {
+      starts.push(event.startDate);
+    }
+    return starts;
+  }
+
+  const { frequency, interval, daysOfWeek, until } = event.recurrence;
+  const seriesEnd = until < rangeEnd ? until : rangeEnd;
+
+  if (event.startDate > seriesEnd) {
+    return starts;
+  }
+
+  if (frequency === "daily") {
+    let cursor = event.startDate;
+
+    while (cursor <= seriesEnd) {
+      if (cursor >= windowStart && cursor <= rangeEnd) {
+        starts.push(cursor);
+      }
+      cursor = addDays(cursor, Math.max(1, interval));
+    }
+  } else if (frequency === "weekly") {
+    const days =
+      daysOfWeek && daysOfWeek.length > 0
+        ? daysOfWeek
+        : [parseDate(event.startDate).getDay()];
+
+    const firstWeekStart = addDays(
+      event.startDate,
+      -parseDate(event.startDate).getDay()
+    );
+
+    let weekStart = firstWeekStart;
+
+    while (weekStart <= seriesEnd) {
+      for (const dow of days) {
+        const occ = addDays(weekStart, dow);
+
+        if (occ < event.startDate || occ > seriesEnd) continue;
+        if (occ >= windowStart && occ <= rangeEnd) {
+          starts.push(occ);
+        }
+      }
+      weekStart = addDays(weekStart, 7 * Math.max(1, interval));
+    }
+  } else if (frequency === "monthly") {
+    const startD = parseDate(event.startDate);
+    const dayOfMonth = startD.getDate();
+    let monthCursor = new Date(startD.getFullYear(), startD.getMonth(), 1);
+    let guard = 0;
+
+    while (guard < 500) {
+      guard++;
+
+      const occDate = new Date(
+        monthCursor.getFullYear(),
+        monthCursor.getMonth(),
+        dayOfMonth
+      );
+
+      // Skip months that don't have this day (e.g. the 31st in February).
+      if (occDate.getMonth() === monthCursor.getMonth()) {
+        const occStr = toDateString(occDate);
+
+        if (occStr > seriesEnd) break;
+
+        if (
+          occStr >= event.startDate &&
+          occStr >= windowStart &&
+          occStr <= rangeEnd
+        ) {
+          starts.push(occStr);
+        }
+      }
+
+      monthCursor = new Date(
+        monthCursor.getFullYear(),
+        monthCursor.getMonth() + Math.max(1, interval),
+        1
+      );
+
+      if (toDateString(monthCursor) > seriesEnd) break;
+    }
+  }
+
+  return starts;
 }
 
 // --------------------------------------------------
@@ -183,30 +302,40 @@ export default function CalendarScreen() {
 
   const today = getTodayString();
 
-  const [connectingGoogle, setConnectingGoogle] = useState(false);
-
-  const [request, response, promptAsync] = Google.useAuthRequest({
-    clientId: process.env.EXPO_PUBLIC_GOOGLE_CLIENT_ID,
-    redirectUri: makeRedirectUri(),
-    scopes: ["https://www.googleapis.com/auth/calendar.readonly"],
-  });
-
   const [houseId, setHouseId] = useState<string | null>(null);
   const [loadingHouse, setLoadingHouse] = useState(true);
   const [roommates, setRoommates] = useState<Roommate[]>([]);
   const [events, setEvents] = useState<CalendarEvent[]>([]);
+
   const [selectedDate, setSelectedDate] = useState(today);
-  const [viewMode, setViewMode] = useState<ViewMode>("month");
+  const [visibleMonth, setVisibleMonth] = useState(today.slice(0, 7)); // "YYYY-MM"
+
+  const [now, setNow] = useState(() => new Date());
 
   const [modalVisible, setModalVisible] = useState(false);
+  const [saving, setSaving] = useState(false);
+
   const [newEventTitle, setNewEventTitle] = useState("");
-  const [newEventDate, setNewEventDate] = useState(today);
+  const [newEventStartDate, setNewEventStartDate] = useState(today);
+  const [newEventEndDate, setNewEventEndDate] = useState("");
+  const [newEventAllDay, setNewEventAllDay] = useState(false);
   const [newEventStartTime, setNewEventStartTime] = useState("09:00");
   const [newEventEndTime, setNewEventEndTime] = useState("10:00");
   const [newEventLocation, setNewEventLocation] = useState("");
+  const [newEventVisibility, setNewEventVisibility] =
+    useState<Visibility>("house");
+  const [newEventRepeat, setNewEventRepeat] = useState<
+    "none" | RecurrenceFrequency
+  >("none");
+  const [newEventRepeatInterval, setNewEventRepeatInterval] = useState("1");
+  const [newEventRepeatDays, setNewEventRepeatDays] = useState<number[]>([]);
+  const [newEventRepeatUntil, setNewEventRepeatUntil] = useState("");
 
-  const [saving, setSaving] = useState(false);
-  const [importing, setImporting] = useState(false);
+  // Keep "Right Now" fresh without a full screen refresh.
+  useEffect(() => {
+    const interval = setInterval(() => setNow(new Date()), 60000);
+    return () => clearInterval(interval);
+  }, []);
 
   // --------------------------------------------------
   // FIND USER'S HOUSE
@@ -222,13 +351,9 @@ export default function CalendarScreen() {
 
       try {
         const userDoc = await getDoc(doc(db, "users", user.uid));
-
-        const data = userDoc.data();
-
-        setHouseId(data?.houseId ?? null);
+        setHouseId(userDoc.data()?.houseId ?? null);
       } catch (error) {
         console.error("LOAD HOUSE ERROR:", error);
-
         setHouseId(null);
       } finally {
         setLoadingHouse(false);
@@ -249,30 +374,25 @@ export default function CalendarScreen() {
     }
 
     const membersQuery = query(
-        collection(db, "houses", houseId, "members"),
-        orderBy("joinedAt", "asc")
+      collection(db, "houses", houseId, "members"),
+      orderBy("joinedAt", "asc")
     );
 
     const unsubscribe = onSnapshot(
-        membersQuery,
-        (snapshot) => {
-          const members: Roommate[] = snapshot.docs.map((memberDoc, index) => {
-            const data = memberDoc.data();
+      membersQuery,
+      (snapshot) => {
+        const members: Roommate[] = snapshot.docs.map((memberDoc, index) => {
+          const data = memberDoc.data();
+          return {
+            id: memberDoc.id,
+            name: data.name || data.email?.split("@")[0] || "Member",
+            color: PALETTE[index % PALETTE.length],
+          };
+        });
 
-            return {
-              id: memberDoc.id,
-
-              name: data.name || data.email?.split("@")[0] || "Member",
-
-              color: PALETTE[index % PALETTE.length],
-            };
-          });
-
-          setRoommates(members);
-        },
-        (error) => {
-          console.error("MEMBERS LISTENER ERROR:", error);
-        }
+        setRoommates(members);
+      },
+      (error) => console.error("MEMBERS LISTENER ERROR:", error)
     );
 
     return unsubscribe;
@@ -280,6 +400,8 @@ export default function CalendarScreen() {
 
   // --------------------------------------------------
   // LIVE HOUSE EVENTS
+  // (defaults here keep old-format docs — {date, startTime, endTime} with
+  // no visibility/recurrence — working without a migration)
   // --------------------------------------------------
 
   useEffect(() => {
@@ -288,303 +410,308 @@ export default function CalendarScreen() {
       return;
     }
 
-    const eventsQuery = query(
-        collection(db, "houses", houseId, "events"),
-        orderBy("date", "asc")
-    );
+    const eventsQuery = query(collection(db, "houses", houseId, "events"));
 
     const unsubscribe = onSnapshot(
-        eventsQuery,
-        (snapshot) => {
-          const houseEvents: CalendarEvent[] = snapshot.docs.map((eventDoc) => {
+      eventsQuery,
+      (snapshot) => {
+        const houseEvents: CalendarEvent[] = snapshot.docs.map(
+          (eventDoc) => {
             const data = eventDoc.data();
+            const startDate = data.startDate || data.date || getTodayString();
+            const endDate = data.endDate || data.date || startDate;
 
             return {
               id: eventDoc.id,
-
               title: data.title || "Untitled Event",
-
-              date: data.date || getTodayString(),
-
-              // These defaults keep older
-              // events compatible.
-              startTime: data.startTime || "09:00",
-
-              endTime: data.endTime || "10:00",
-
+              startDate,
+              endDate,
+              startTime: data.startTime || undefined,
+              endTime: data.endTime || undefined,
+              allDay:
+                typeof data.allDay === "boolean"
+                  ? data.allDay
+                  : !data.startTime,
               location: data.location || "",
-
-              allDay: data.allDay || false,
-
+              visibility: data.visibility === "private" ? "private" : "house",
               roommateId: data.roommateId || "",
-
-              source: data.source || "homebase",
-
-              externalId: data.externalId,
+              recurrence: data.recurrence || null,
             };
-          });
+          }
+        );
 
-          setEvents(houseEvents);
-        },
-        (error) => {
-          console.error("EVENTS LISTENER ERROR:", error);
-        }
+        setEvents(houseEvents);
+      },
+      (error) => console.error("EVENTS LISTENER ERROR:", error)
     );
 
     return unsubscribe;
   }, [houseId]);
 
+  // Private events are only ever shown to the person who made them.
+  const visibleEvents = useMemo(
+    () =>
+      events.filter(
+        (event) => event.visibility === "house" || event.roommateId === user?.uid
+      ),
+    [events, user?.uid]
+  );
+
   // --------------------------------------------------
-  // OPEN ADD EVENT MODAL
+  // MONTH MARKERS (dots on days that have an occurrence)
   // --------------------------------------------------
 
-  const openAddEvent = () => {
+  const monthRange = useMemo(() => {
+    const [year, month] = visibleMonth.split("-").map(Number);
+    const firstOfMonth = new Date(year, month - 1, 1);
+    const lastOfMonth = new Date(year, month, 0);
+
+    return {
+      rangeStart: toDateString(addDaysToDate(firstOfMonth, -7)),
+      rangeEnd: toDateString(addDaysToDate(lastOfMonth, 7)),
+    };
+  }, [visibleMonth]);
+
+  const markedDates = useMemo(() => {
+    const marks: Record<string, any> = {};
+
+    visibleEvents.forEach((event) => {
+      const roommate = roommates.find((r) => r.id === event.roommateId);
+      if (!roommate) return;
+
+      const spanDays = Math.max(0, diffDays(event.startDate, event.endDate));
+
+      const starts = getOccurrenceStarts(
+        event,
+        monthRange.rangeStart,
+        monthRange.rangeEnd
+      );
+
+      starts.forEach((start) => {
+        for (let i = 0; i <= spanDays; i++) {
+          const day = addDays(start, i);
+          if (day < monthRange.rangeStart || day > monthRange.rangeEnd) continue;
+
+          if (!marks[day]) {
+            marks[day] = { marked: true, dots: [] };
+          }
+          marks[day].dots.push({
+            key: `${event.id}-${start}-${i}`,
+            color: roommate.color,
+          });
+        }
+      });
+    });
+
+    marks[selectedDate] = {
+      ...marks[selectedDate],
+      selected: true,
+      selectedColor: COLORS.accent,
+    };
+
+    return marks;
+  }, [visibleEvents, roommates, monthRange, selectedDate]);
+
+  // --------------------------------------------------
+  // AGENDA FOR THE SELECTED DAY
+  // --------------------------------------------------
+
+  const agendaOccurrences: Occurrence[] = useMemo(() => {
+    const matches: Occurrence[] = [];
+
+    visibleEvents.forEach((event) => {
+      const starts = getOccurrenceStarts(event, selectedDate, selectedDate);
+      starts.forEach((occurrenceStart) => {
+        matches.push({ event, occurrenceStart });
+      });
+    });
+
+    return matches.sort((a, b) => {
+      if (a.event.allDay !== b.event.allDay) {
+        return a.event.allDay ? -1 : 1;
+      }
+      return (a.event.startTime || "00:00").localeCompare(
+        b.event.startTime || "00:00"
+      );
+    });
+  }, [visibleEvents, selectedDate]);
+
+  // --------------------------------------------------
+  // "RIGHT NOW" — WHO'S HOME
+  // --------------------------------------------------
+
+  const nowDateString = toDateString(now);
+  const nowTimeString = `${pad2(now.getHours())}:${pad2(now.getMinutes())}`;
+
+  const rightNowStatuses = useMemo(() => {
+    return roommates.map((roommate) => {
+      const awayEvent = visibleEvents.find((event) => {
+        if (event.roommateId !== roommate.id) return false;
+        if (event.visibility !== "house") return false;
+
+        const starts = getOccurrenceStarts(
+          event,
+          nowDateString,
+          nowDateString
+        );
+        if (starts.length === 0) return false;
+
+        if (event.allDay) return true;
+        if (!event.startTime || !event.endTime) return false;
+
+        return (
+          nowTimeString >= event.startTime && nowTimeString < event.endTime
+        );
+      });
+
+      return { roommate, awayEvent };
+    });
+  }, [roommates, visibleEvents, nowDateString, nowTimeString]);
+
+  // --------------------------------------------------
+  // ADD EVENT
+  // --------------------------------------------------
+
+  const resetForm = () => {
     setNewEventTitle("");
-    setNewEventDate(selectedDate);
+    setNewEventStartDate(selectedDate);
+    setNewEventEndDate("");
+    setNewEventAllDay(false);
     setNewEventStartTime("09:00");
     setNewEventEndTime("10:00");
     setNewEventLocation("");
+    setNewEventVisibility("house");
+    setNewEventRepeat("none");
+    setNewEventRepeatInterval("1");
+    setNewEventRepeatDays([]);
+    setNewEventRepeatUntil("");
+  };
+
+  const openAddEvent = () => {
+    resetForm();
     setModalVisible(true);
   };
 
-  // --------------------------------------------------
-  // ADD HOMEBASE EVENT
-  // --------------------------------------------------
+  const toggleRepeatDay = (dayIndex: number) => {
+    setNewEventRepeatDays((prev) =>
+      prev.includes(dayIndex)
+        ? prev.filter((d) => d !== dayIndex)
+        : [...prev, dayIndex].sort()
+    );
+  };
 
   const addEvent = async () => {
-    if (!user || !houseId || !newEventTitle.trim() || saving) {
+    if (!user || !houseId || !newEventTitle.trim() || saving) return;
+
+    const title = newEventTitle.trim();
+    const startDate = newEventStartDate.trim();
+    const endDate = newEventEndDate.trim() || startDate;
+
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(startDate)) {
+      Alert.alert("Invalid date", "Use the format YYYY-MM-DD for the start date.");
+      return;
+    }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(endDate)) {
+      Alert.alert("Invalid date", "Use the format YYYY-MM-DD for the end date.");
+      return;
+    }
+    if (endDate < startDate) {
+      Alert.alert("Invalid date", "The end date can't be before the start date.");
       return;
     }
 
-    // Validate date.
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(newEventDate)) {
-      Alert.alert("Invalid date", "Use the format YYYY-MM-DD.");
+    let startTime: string | null = null;
+    let endTime: string | null = null;
 
-      return;
-    }
-
-    // Validate time format.
-    if (
+    if (!newEventAllDay) {
+      if (
         !/^\d{2}:\d{2}$/.test(newEventStartTime) ||
         !/^\d{2}:\d{2}$/.test(newEventEndTime)
-    ) {
-      Alert.alert("Invalid time", "Use the format HH:MM, such as 09:30.");
+      ) {
+        Alert.alert("Invalid time", "Use the format HH:MM, such as 09:30.");
+        return;
+      }
 
-      return;
+      const [sh, sm] = newEventStartTime.split(":").map(Number);
+      const [eh, em] = newEventEndTime.split(":").map(Number);
+
+      if (sh > 23 || sm > 59 || eh > 23 || em > 59) {
+        Alert.alert("Invalid time", "Enter a valid time between 00:00 and 23:59.");
+        return;
+      }
+
+      if (startDate === endDate && newEventEndTime <= newEventStartTime) {
+        Alert.alert("Invalid time", "The end time must be after the start time.");
+        return;
+      }
+
+      startTime = newEventStartTime;
+      endTime = newEventEndTime;
     }
 
-    // Validate hour/minute values.
-    const [startHour, startMinute] = newEventStartTime.split(":").map(Number);
+    let recurrence: Recurrence | null = null;
 
-    const [endHour, endMinute] = newEventEndTime.split(":").map(Number);
+    if (newEventRepeat !== "none") {
+      const interval = parseInt(newEventRepeatInterval, 10);
 
-    if (startHour > 23 || startMinute > 59 || endHour > 23 || endMinute > 59) {
-      Alert.alert(
-          "Invalid time",
-          "Enter a valid time between 00:00 and 23:59."
-      );
+      if (!Number.isFinite(interval) || interval < 1) {
+        Alert.alert("Invalid repeat", "Enter a repeat interval of 1 or more.");
+        return;
+      }
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(newEventRepeatUntil)) {
+        Alert.alert(
+          "Invalid repeat",
+          "Choose an end date for the repeat (YYYY-MM-DD)."
+        );
+        return;
+      }
+      if (newEventRepeatUntil < startDate) {
+        Alert.alert(
+          "Invalid repeat",
+          "The repeat end date can't be before the start date."
+        );
+        return;
+      }
 
-      return;
-    }
-
-    if (newEventEndTime <= newEventStartTime) {
-      Alert.alert("Invalid time", "The end time must be after the start time.");
-
-      return;
+      recurrence = {
+        frequency: newEventRepeat,
+        interval,
+        until: newEventRepeatUntil,
+        ...(newEventRepeat === "weekly"
+          ? {
+              daysOfWeek:
+                newEventRepeatDays.length > 0
+                  ? newEventRepeatDays
+                  : [parseDate(startDate).getDay()],
+            }
+          : {}),
+      };
     }
 
     try {
       setSaving(true);
 
       await addDoc(collection(db, "houses", houseId, "events"), {
-        title: newEventTitle.trim(),
-
-        date: newEventDate,
-
-        startTime: newEventStartTime,
-
-        endTime: newEventEndTime,
-
+        title,
+        startDate,
+        endDate,
+        startTime,
+        endTime,
+        allDay: newEventAllDay,
         location: newEventLocation.trim(),
-
-        allDay: false,
-
-        // The event belongs to
-        // the roommate who created it.
+        visibility: newEventVisibility,
         roommateId: user.uid,
-
-        source: "homebase",
-
+        recurrence,
         createdAt: serverTimestamp(),
       });
 
       setModalVisible(false);
-
-      setNewEventTitle("");
-      setNewEventDate(selectedDate);
-      setNewEventStartTime("09:00");
-      setNewEventEndTime("10:00");
-      setNewEventLocation("");
+      resetForm();
     } catch (error) {
       console.error("ADD EVENT ERROR:", error);
-
       Alert.alert("Error", "Could not save the event.");
     } finally {
       setSaving(false);
-    }
-  };
-
-  // --------------------------------------------------
-  // IMPORT GOOGLE CALENDAR
-  // --------------------------------------------------
-
-  const importGoogleEvents = async (accessToken: string) => {
-    if (!user || !houseId) return;
-
-    try {
-      setConnectingGoogle(true);
-
-      const googleEvents = await fetchGoogleCalendarEvents(accessToken);
-
-      if (googleEvents.length === 0) {
-        Alert.alert("No events found", "Nothing to import from this date range.");
-        return;
-      }
-
-      // Skip anything already imported, so re-connecting doesn't duplicate events.
-      const alreadyImported = new Set(
-          events.filter((e) => e.externalId).map((e) => e.externalId)
-      );
-
-      const eventsCollection = collection(db, "houses", houseId, "events");
-      let importedCount = 0;
-
-      for (const event of googleEvents) {
-        if (alreadyImported.has(event.externalId)) continue;
-
-        await addDoc(eventsCollection, {
-          title: event.title,
-          date: event.date,
-          startTime: event.startTime,
-          endTime: event.endTime,
-          location: event.location || "",
-          allDay: event.allDay || false,
-          // Attributed to whoever connected their account — same rule as
-          // .ics imports and manually created events.
-          roommateId: user.uid,
-          source: "google",
-          externalId: event.externalId,
-          createdAt: serverTimestamp(),
-        });
-
-        importedCount++;
-      }
-
-      Alert.alert(
-          "Google Calendar connected",
-          `${importedCount} new event${importedCount === 1 ? "" : "s"} added.`
-      );
-    } catch (error) {
-      console.error("GOOGLE IMPORT ERROR:", error);
-      Alert.alert("Import failed", "We couldn't import your Google Calendar.");
-    } finally {
-      setConnectingGoogle(false);
-    }
-  };
-
-  useEffect(() => {
-    if (response?.type === "success" && response.authentication?.accessToken) {
-      importGoogleEvents(response.authentication.accessToken);
-    }
-  }, [response]);
-
-  // --------------------------------------------------
-  // IMPORT .ICS CALENDAR
-  // --------------------------------------------------
-
-  const importCalendar = async () => {
-    if (!user || !houseId || importing) {
-      return;
-    }
-
-    try {
-      setImporting(true);
-
-      const result = await DocumentPicker.getDocumentAsync({
-        type: ["text/calendar", "application/ics", "*/*"],
-
-        copyToCacheDirectory: true,
-
-        multiple: false,
-      });
-
-      if (result.canceled) {
-        return;
-      }
-
-      const file = result.assets?.[0];
-
-      if (!file) {
-        return;
-      }
-
-      const contents = await FileSystem.readAsStringAsync(file.uri);
-
-      const importedEvents = parseICSFile(contents);
-
-      if (importedEvents.length === 0) {
-        Alert.alert(
-            "No events found",
-            "This calendar file did not contain any readable events."
-        );
-
-        return;
-      }
-
-      const eventsCollection = collection(db, "houses", houseId, "events");
-
-      let importedCount = 0;
-
-      for (const event of importedEvents) {
-        await addDoc(eventsCollection, {
-          title: event.title,
-
-          date: event.date,
-
-          startTime: event.startTime,
-
-          endTime: event.endTime,
-
-          location: event.location || "",
-
-          allDay: event.allDay || false,
-
-          // Imported events belong to
-          // the roommate who imported them.
-          roommateId: user.uid,
-
-          source: "ics",
-
-          externalId: event.externalId,
-
-          createdAt: serverTimestamp(),
-        });
-
-        importedCount++;
-      }
-
-      Alert.alert(
-          "Calendar imported",
-          `${importedCount} event${
-              importedCount === 1 ? "" : "s"
-          } added to HomeBase.`
-      );
-    } catch (error) {
-      console.error("IMPORT CALENDAR ERROR:", error);
-
-      Alert.alert("Import failed", "We couldn't read this calendar file.");
-    } finally {
-      setImporting(false);
     }
   };
 
@@ -593,85 +720,22 @@ export default function CalendarScreen() {
   // --------------------------------------------------
 
   const deleteEvent = async (event: CalendarEvent) => {
-    if (!houseId || !user) {
-      return;
-    }
-
-    // Only the person who created the
-    // event can delete it.
-    if (event.roommateId !== user.uid) {
-      return;
-    }
+    if (!houseId || !user || event.roommateId !== user.uid) return;
 
     const confirmed = await confirmAction(
-        `Delete "${event.title}"? This can't be undone.`
+      event.recurrence
+        ? `Delete "${event.title}"? This removes every repeat of it, not just this one.`
+        : `Delete "${event.title}"? This can't be undone.`
     );
 
-    if (!confirmed) {
-      return;
-    }
+    if (!confirmed) return;
 
     try {
       await deleteDoc(doc(db, "houses", houseId, "events", event.id));
     } catch (error) {
       console.error("DELETE EVENT ERROR:", error);
-
       Alert.alert("Error", "Could not delete the event.");
     }
-  };
-
-  // --------------------------------------------------
-  // CHANGE DAY
-  // --------------------------------------------------
-
-  const shiftDay = (delta: number) => {
-    const date = new Date(`${selectedDate}T12:00:00`);
-
-    date.setDate(date.getDate() + delta);
-
-    const year = date.getFullYear();
-
-    const month = String(date.getMonth() + 1).padStart(2, "0");
-
-    const day = String(date.getDate()).padStart(2, "0");
-
-    setSelectedDate(`${year}-${month}-${day}`);
-  };
-
-  // --------------------------------------------------
-  // MONTH VIEW MARKERS
-  // --------------------------------------------------
-
-  const markedDates: Record<string, any> = {};
-
-  events.forEach((event) => {
-    const roommate = roommates.find(
-        (roommate) => roommate.id === event.roommateId
-    );
-
-    if (!roommate) {
-      return;
-    }
-
-    if (!markedDates[event.date]) {
-      markedDates[event.date] = {
-        marked: true,
-        dots: [],
-      };
-    }
-
-    markedDates[event.date].dots.push({
-      key: event.id,
-      color: roommate.color,
-    });
-  });
-
-  markedDates[selectedDate] = {
-    ...markedDates[selectedDate],
-
-    selected: true,
-
-    selectedColor: COLORS.accent,
   };
 
   // --------------------------------------------------
@@ -681,7 +745,6 @@ export default function CalendarScreen() {
   const calendarTheme = {
     calendarBackground: COLORS.card,
     backgroundColor: COLORS.card,
-
     todayTextColor: COLORS.accent,
     arrowColor: COLORS.accent,
     monthTextColor: COLORS.title,
@@ -689,403 +752,474 @@ export default function CalendarScreen() {
     textDisabledColor: COLORS.line,
     textSectionTitleColor: COLORS.muted,
     selectedDayTextColor: "#FFFFFF",
-
     textDayFontWeight: "600" as const,
     textMonthFontWeight: "800" as const,
     textDayHeaderFontWeight: "700" as const,
-
     textMonthFontSize: 20,
   };
 
-  // --------------------------------------------------
-  // LOADING
-  // --------------------------------------------------
-
   if (loadingHouse) {
     return (
-        <SafeAreaView style={styles.center}>
-          <ActivityIndicator size="large" color={COLORS.accent} />
-        </SafeAreaView>
+      <SafeAreaView style={styles.center}>
+        <ActivityIndicator size="large" color={COLORS.accent} />
+      </SafeAreaView>
     );
   }
-
-  // --------------------------------------------------
-  // NO HOUSE
-  // --------------------------------------------------
 
   if (!houseId) {
     return (
-        <SafeAreaView style={styles.center}>
-          <Text style={styles.emptyTitle}>No house yet</Text>
-
-          <Text style={styles.emptyText}>
-            Join or create a house before using the shared calendar.
-          </Text>
-        </SafeAreaView>
+      <SafeAreaView style={styles.center}>
+        <Text style={styles.emptyTitle}>No house yet</Text>
+        <Text style={styles.emptyText}>
+          Join or create a house before using the shared calendar.
+        </Text>
+      </SafeAreaView>
     );
   }
 
-  const sortedEvents = events.slice().sort((a, b) => {
-    if (a.date !== b.date) {
-      return a.date.localeCompare(b.date);
-    }
-
-    return (a.startTime || "00:00").localeCompare(b.startTime || "00:00");
-  });
-
-  // --------------------------------------------------
-  // MAIN CALENDAR
-  // --------------------------------------------------
+  const agendaLabel = selectedDate === today ? "Today" : formatDayLabel(selectedDate);
 
   return (
-      <SafeAreaView style={styles.container}>
-        <ScrollView
-            contentContainerStyle={styles.scrollContent}
-            showsVerticalScrollIndicator={false}
-        >
-          {/* HEADER */}
-
-          <View style={styles.header}>
-            <View style={styles.headerText}>
-              <Text style={styles.title}>Calendar</Text>
-              <Text style={styles.subtitle}>
-                Keep track of everyone's schedule
-              </Text>
-            </View>
-
-            <Pressable
-                style={({ pressed }) => [
-                  styles.addButton,
-                  pressed && styles.pressed,
-                ]}
-                onPress={openAddEvent}
-            >
-              <Text style={styles.addButtonPlus}>+</Text>
-              <Text style={styles.addButtonText}>Add Event</Text>
-            </Pressable>
+    <SafeAreaView style={styles.container}>
+      <ScrollView
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}
+      >
+        {/* HEADER */}
+        <View style={styles.header}>
+          <View style={styles.headerText}>
+            <Text style={styles.title}>Calendar</Text>
+            <Text style={styles.subtitle}>Keep track of everyone's schedule</Text>
           </View>
 
-          {/* GOOGLE CALENDAR */}
+          <Pressable
+            style={({ pressed }) => [styles.addButton, pressed && styles.pressed]}
+            onPress={openAddEvent}
+          >
+            <Text style={styles.addButtonPlus}>+</Text>
+            <Text style={styles.addButtonText}>Add Event</Text>
+          </Pressable>
+        </View>
 
-          <View style={styles.horizontalPad}>
-            <Pressable
-                style={({ pressed }) => [
-                  styles.googleButton,
-                  pressed && styles.pressed,
-                ]}
-                onPress={() => promptAsync()}
-                disabled={!request || connectingGoogle}
-            >
-              {connectingGoogle ? (
-                  <ActivityIndicator size="small" color={COLORS.skyBlueText} />
-              ) : (
-                  <Text style={styles.googleButtonText}>
-                    + Connect Google Calendar
-                  </Text>
-              )}
-            </Pressable>
+        {/* RIGHT NOW */}
+        {roommates.length > 0 && (
+          <View style={styles.rightNowCard}>
+            <Text style={styles.rightNowTitle}>Right Now</Text>
 
-            <Text style={styles.importHint}>
-              Import a .ics file from Google Calendar, Outlook, Apple Calendar, or
-              another calendar app.
-            </Text>
-          </View>
+            {rightNowStatuses.map(({ roommate, awayEvent }) => (
+              <View key={roommate.id} style={styles.rightNowRow}>
+                <View style={styles.rightNowLeft}>
+                  <View
+                    style={[styles.colorDot, { backgroundColor: roommate.color }]}
+                  />
+                  <Text style={styles.rightNowName}>{roommate.name}</Text>
+                </View>
 
-          {/* VIEW TOGGLE */}
-
-          <View style={styles.viewToggle}>
-            {(["month", "week", "day"] as const).map((mode) => (
-                <Pressable
-                    key={mode}
-                    style={[
-                      styles.viewToggleButton,
-                      viewMode === mode && styles.viewToggleButtonActive,
-                    ]}
-                    onPress={() => setViewMode(mode)}
-                >
-                  <Text
-                      style={[
-                        styles.viewToggleText,
-                        viewMode === mode && styles.viewToggleTextActive,
-                      ]}
-                  >
-                    {mode.charAt(0).toUpperCase() + mode.slice(1)}
-                  </Text>
-                </Pressable>
+                {awayEvent ? (
+                  <View style={styles.awayChip}>
+                    <Text style={styles.awayChipText}>
+                      Away • {awayEvent.title}
+                    </Text>
+                  </View>
+                ) : (
+                  <View style={styles.homeChip}>
+                    <Text style={styles.homeChipText}>Home</Text>
+                  </View>
+                )}
+              </View>
             ))}
           </View>
+        )}
 
-          {/* CALENDAR */}
+        {/* CALENDAR */}
+        <View style={styles.calendarContainer}>
+          <Calendar
+            current={selectedDate}
+            onDayPress={(day) => setSelectedDate(day.dateString)}
+            onMonthChange={(m) => setVisibleMonth(m.dateString.slice(0, 7))}
+            markingType="multi-dot"
+            markedDates={markedDates}
+            theme={calendarTheme}
+          />
+        </View>
 
-          <View style={styles.calendarContainer}>
-            {/* MONTH VIEW */}
+        {/* AGENDA FOR SELECTED DAY */}
+        <View style={styles.eventSection}>
+          <View style={styles.sectionRow}>
+            <Text style={styles.sectionTitle}>{agendaLabel}</Text>
 
-            {viewMode === "month" && (
-                <Calendar
-                    current={selectedDate}
-                    onDayPress={(day) => {
-                      setSelectedDate(day.dateString);
-                    }}
-                    markingType="multi-dot"
-                    markedDates={markedDates}
-                    theme={calendarTheme}
-                />
+            {agendaOccurrences.length > 0 && (
+              <View style={styles.badge}>
+                <Text style={styles.badgeText}>{agendaOccurrences.length}</Text>
+              </View>
             )}
 
-            {/* WEEK VIEW */}
+            {selectedDate !== today && (
+              <Pressable
+                style={styles.jumpTodayButton}
+                onPress={() => setSelectedDate(today)}
+              >
+                <Text style={styles.jumpTodayText}>Today</Text>
+              </Pressable>
+            )}
+          </View>
 
-            {viewMode === "week" && (
-                <>
-                  <View style={styles.weekHeader}>
-                    <Pressable
-                        style={styles.dayNavArrow}
-                        onPress={() => shiftDay(-7)}
-                    >
-                      <Text style={styles.dayNavArrowText}>‹</Text>
-                    </Pressable>
+          {agendaOccurrences.length === 0 ? (
+            <View style={styles.emptyCard}>
+              <Text style={styles.emptyCardTitle}>Nothing scheduled</Text>
+              <Text style={styles.emptyText}>
+                Tap "+ Add Event" to put something on the calendar.
+              </Text>
+            </View>
+          ) : (
+            agendaOccurrences.map(({ event, occurrenceStart }) => {
+              const roommate = roommates.find((r) => r.id === event.roommateId);
+              const isOwner = event.roommateId === user?.uid;
+              const isMultiDay = event.startDate !== event.endDate;
 
-                    <Text style={styles.weekHeaderText}>
-                      {formatDayLabel(getWeekDates(selectedDate)[0])} –{" "}
-                      {formatDayLabel(getWeekDates(selectedDate)[6])}
+              return (
+                <View key={`${event.id}-${occurrenceStart}`} style={styles.eventCard}>
+                  <View
+                    style={[
+                      styles.eventColor,
+                      { backgroundColor: roommate?.color || COLORS.line },
+                    ]}
+                  />
+
+                  <View style={styles.eventInfo}>
+                    <Text style={styles.eventTitle}>{event.title}</Text>
+
+                    <Text style={styles.eventDetails}>
+                      {event.allDay
+                        ? "All day"
+                        : `${event.startTime} – ${event.endTime}`}
                     </Text>
 
-                    <Pressable
-                        style={styles.dayNavArrow}
-                        onPress={() => shiftDay(7)}
-                    >
-                      <Text style={styles.dayNavArrowText}>›</Text>
-                    </Pressable>
-                  </View>
-
-                  <CalendarTimeGrid
-                      dates={getWeekDates(selectedDate)}
-                      events={events}
-                      roommates={roommates}
-                      currentUserId={user?.uid}
-                      onDeleteEvent={deleteEvent}
-                  />
-                </>
-            )}
-
-            {/* DAY VIEW */}
-
-            {viewMode === "day" && (
-                <>
-                  <View style={styles.dayNav}>
-                    <Pressable
-                        style={styles.dayNavArrow}
-                        onPress={() => shiftDay(-1)}
-                    >
-                      <Text style={styles.dayNavArrowText}>‹</Text>
-                    </Pressable>
-
-                    <Pressable onPress={() => setSelectedDate(today)}>
-                      <Text style={styles.dayNavLabel}>
-                        {formatDayLabel(selectedDate)}
+                    {isMultiDay && (
+                      <Text style={styles.eventDetails}>
+                        {formatShortDate(event.startDate)} –{" "}
+                        {formatShortDate(event.endDate)}
                       </Text>
-                    </Pressable>
+                    )}
 
+                    {event.location ? (
+                      <Text style={styles.eventDetails}>📍 {event.location}</Text>
+                    ) : null}
+
+                    <Text style={styles.eventOwner}>
+                      {roommate?.name || "Roommate"}
+                      {event.visibility === "private" ? " • Only me" : ""}
+                      {event.recurrence
+                        ? ` • Repeats ${event.recurrence.frequency}`
+                        : ""}
+                    </Text>
+                  </View>
+
+                  {isOwner && (
                     <Pressable
-                        style={styles.dayNavArrow}
-                        onPress={() => shiftDay(1)}
+                      style={({ pressed }) => [
+                        styles.deleteButton,
+                        pressed && styles.pressed,
+                      ]}
+                      onPress={() => deleteEvent(event)}
                     >
-                      <Text style={styles.dayNavArrowText}>›</Text>
+                      <Text style={styles.deleteButtonText}>Delete</Text>
                     </Pressable>
-                  </View>
-
-                  <CalendarTimeGrid
-                      dates={[selectedDate]}
-                      events={events}
-                      roommates={roommates}
-                      currentUserId={user?.uid}
-                      onDeleteEvent={deleteEvent}
-                  />
-                </>
-            )}
-          </View>
-
-          {/* EVENT LIST */}
-
-          <View style={styles.eventSection}>
-            <View style={styles.sectionRow}>
-              <Text style={styles.sectionTitle}>Events</Text>
-
-              {events.length > 0 && (
-                  <View style={styles.badge}>
-                    <Text style={styles.badgeText}>{events.length}</Text>
-                  </View>
-              )}
-            </View>
-
-            {events.length === 0 ? (
-                <View style={styles.emptyCard}>
-                  <Text style={styles.emptyCardTitle}>No events yet</Text>
-                  <Text style={styles.emptyText}>
-                    Add an event or import your calendar.
-                  </Text>
+                  )}
                 </View>
-            ) : (
-                sortedEvents.map((event) => {
-                  const roommate = roommates.find(
-                      (member) => member.id === event.roommateId
-                  );
+              );
+            })
+          )}
+        </View>
+      </ScrollView>
 
-                  const isOwner = event.roommateId === user?.uid;
-
-                  return (
-                      <View key={event.id} style={styles.eventCard}>
-                        <View
-                            style={[
-                              styles.eventColor,
-                              {
-                                backgroundColor: roommate?.color || COLORS.line,
-                              },
-                            ]}
-                        />
-
-                        <View style={styles.eventInfo}>
-                          <Text style={styles.eventTitle}>{event.title}</Text>
-
-                          <Text style={styles.eventDetails}>
-                            {event.date}
-                            {" • "}
-                            {event.startTime || "09:00"}
-                            {" – "}
-                            {event.endTime || "10:00"}
-                          </Text>
-
-                          {event.location ? (
-                              <Text style={styles.eventDetails}>
-                                📍 {event.location}
-                              </Text>
-                          ) : null}
-
-                          <Text style={styles.eventOwner}>
-                            {roommate?.name || "Roommate"}
-                            {event.source === "ics" ? " • Imported" : ""}
-                          </Text>
-                        </View>
-
-                        {isOwner && (
-                            <Pressable
-                                style={({ pressed }) => [
-                                  styles.deleteButton,
-                                  pressed && styles.pressed,
-                                ]}
-                                onPress={() => deleteEvent(event)}
-                            >
-                              <Text style={styles.deleteButtonText}>Delete</Text>
-                            </Pressable>
-                        )}
-                      </View>
-                  );
-                })
-            )}
-          </View>
-        </ScrollView>
-
-        {/* ADD EVENT MODAL */}
-
-        <Modal
-            visible={modalVisible}
-            animationType="slide"
-            transparent
-            onRequestClose={() => setModalVisible(false)}
+      {/* ADD EVENT MODAL */}
+      <Modal
+        visible={modalVisible}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setModalVisible(false)}
+      >
+        <KeyboardAvoidingView
+          style={styles.modalOverlay}
+          behavior={Platform.OS === "ios" ? "padding" : undefined}
         >
-          <KeyboardAvoidingView
-              style={styles.modalOverlay}
-              behavior={Platform.OS === "ios" ? "padding" : undefined}
+          <ScrollView
+            style={styles.modal}
+            contentContainerStyle={styles.modalContent}
+            keyboardShouldPersistTaps="handled"
           >
-            <View style={styles.modal}>
-              <Text style={styles.modalTitle}>Add Event</Text>
+            <Text style={styles.modalTitle}>Add Event</Text>
 
-              <Text style={styles.inputLabel}>Event name</Text>
+            <Text style={styles.inputLabel}>Event name</Text>
+            <TextInput
+              style={styles.input}
+              value={newEventTitle}
+              onChangeText={setNewEventTitle}
+              placeholder="e.g. Class"
+              placeholderTextColor={COLORS.muted}
+            />
 
-              <TextInput
+            <View style={styles.timeRow}>
+              <View style={styles.timeInputContainer}>
+                <Text style={styles.inputLabel}>Start date</Text>
+                <TextInput
                   style={styles.input}
-                  value={newEventTitle}
-                  onChangeText={setNewEventTitle}
-                  placeholder="e.g. Roommate Dinner"
-                  placeholderTextColor={COLORS.muted}
-              />
-
-              <Text style={styles.inputLabel}>Date</Text>
-
-              <TextInput
-                  style={styles.input}
-                  value={newEventDate}
-                  onChangeText={setNewEventDate}
+                  value={newEventStartDate}
+                  onChangeText={setNewEventStartDate}
                   placeholder="YYYY-MM-DD"
                   placeholderTextColor={COLORS.muted}
                   autoCapitalize="none"
-              />
+                />
+              </View>
 
+              <View style={styles.timeInputContainer}>
+                <Text style={styles.inputLabel}>End date (optional)</Text>
+                <TextInput
+                  style={styles.input}
+                  value={newEventEndDate}
+                  onChangeText={setNewEventEndDate}
+                  placeholder="Same as start"
+                  placeholderTextColor={COLORS.muted}
+                  autoCapitalize="none"
+                />
+              </View>
+            </View>
+
+            {/* ALL DAY TOGGLE */}
+            <Text style={styles.inputLabel}>Time</Text>
+            <View style={styles.segmented}>
+              <Pressable
+                style={[
+                  styles.segmentButton,
+                  !newEventAllDay && styles.segmentButtonActive,
+                ]}
+                onPress={() => setNewEventAllDay(false)}
+              >
+                <Text
+                  style={[
+                    styles.segmentText,
+                    !newEventAllDay && styles.segmentTextActive,
+                  ]}
+                >
+                  Specific time
+                </Text>
+              </Pressable>
+              <Pressable
+                style={[
+                  styles.segmentButton,
+                  newEventAllDay && styles.segmentButtonActive,
+                ]}
+                onPress={() => setNewEventAllDay(true)}
+              >
+                <Text
+                  style={[
+                    styles.segmentText,
+                    newEventAllDay && styles.segmentTextActive,
+                  ]}
+                >
+                  All day
+                </Text>
+              </Pressable>
+            </View>
+
+            {!newEventAllDay && (
               <View style={styles.timeRow}>
                 <View style={styles.timeInputContainer}>
                   <Text style={styles.inputLabel}>Start time</Text>
-
                   <TextInput
-                      style={styles.input}
-                      value={newEventStartTime}
-                      onChangeText={setNewEventStartTime}
-                      placeholder="09:00"
-                      placeholderTextColor={COLORS.muted}
-                      keyboardType="numbers-and-punctuation"
+                    style={styles.input}
+                    value={newEventStartTime}
+                    onChangeText={setNewEventStartTime}
+                    placeholder="09:00"
+                    placeholderTextColor={COLORS.muted}
+                    keyboardType="numbers-and-punctuation"
                   />
                 </View>
-
                 <View style={styles.timeInputContainer}>
                   <Text style={styles.inputLabel}>End time</Text>
-
                   <TextInput
-                      style={styles.input}
-                      value={newEventEndTime}
-                      onChangeText={setNewEventEndTime}
-                      placeholder="10:00"
-                      placeholderTextColor={COLORS.muted}
-                      keyboardType="numbers-and-punctuation"
+                    style={styles.input}
+                    value={newEventEndTime}
+                    onChangeText={setNewEventEndTime}
+                    placeholder="10:00"
+                    placeholderTextColor={COLORS.muted}
+                    keyboardType="numbers-and-punctuation"
                   />
                 </View>
               </View>
+            )}
 
-              <Text style={styles.inputLabel}>Location</Text>
+            <Text style={styles.inputLabel}>Location</Text>
+            <TextInput
+              style={styles.input}
+              value={newEventLocation}
+              onChangeText={setNewEventLocation}
+              placeholder="Optional"
+              placeholderTextColor={COLORS.muted}
+            />
 
-              <TextInput
-                  style={styles.input}
-                  value={newEventLocation}
-                  onChangeText={setNewEventLocation}
-                  placeholder="Optional"
-                  placeholderTextColor={COLORS.muted}
-              />
-
-              <View style={styles.modalButtonRow}>
-                <Pressable
-                    style={styles.cancelButton}
-                    onPress={() => setModalVisible(false)}
-                    disabled={saving}
+            {/* VISIBILITY */}
+            <Text style={styles.inputLabel}>Visible to</Text>
+            <View style={styles.segmented}>
+              <Pressable
+                style={[
+                  styles.segmentButton,
+                  newEventVisibility === "house" && styles.segmentButtonActive,
+                ]}
+                onPress={() => setNewEventVisibility("house")}
+              >
+                <Text
+                  style={[
+                    styles.segmentText,
+                    newEventVisibility === "house" && styles.segmentTextActive,
+                  ]}
                 >
-                  <Text style={styles.cancelButtonText}>Cancel</Text>
-                </Pressable>
-
-                <Pressable
-                    style={[
-                      styles.saveButton,
-                      !newEventTitle.trim() && styles.saveButtonDisabled,
-                    ]}
-                    onPress={addEvent}
-                    disabled={saving || !newEventTitle.trim()}
+                  House
+                </Text>
+              </Pressable>
+              <Pressable
+                style={[
+                  styles.segmentButton,
+                  newEventVisibility === "private" && styles.segmentButtonActive,
+                ]}
+                onPress={() => setNewEventVisibility("private")}
+              >
+                <Text
+                  style={[
+                    styles.segmentText,
+                    newEventVisibility === "private" && styles.segmentTextActive,
+                  ]}
                 >
-                  {saving ? (
-                      <ActivityIndicator color={COLORS.lavenderText} />
-                  ) : (
-                      <Text style={styles.saveButtonText}>Save Event</Text>
-                  )}
-                </Pressable>
-              </View>
+                  Only me
+                </Text>
+              </Pressable>
             </View>
-          </KeyboardAvoidingView>
-        </Modal>
-      </SafeAreaView>
+            <Text style={styles.helperText}>
+              House events are what let roommates see you're out — e.g. "Kate @
+              Class".
+            </Text>
+
+            {/* REPEAT */}
+            <Text style={styles.inputLabel}>Repeat</Text>
+            <View style={styles.segmentedWrap}>
+              {(["none", "daily", "weekly", "monthly"] as const).map((freq) => (
+                <Pressable
+                  key={freq}
+                  style={[
+                    styles.segmentButtonSmall,
+                    newEventRepeat === freq && styles.segmentButtonActive,
+                  ]}
+                  onPress={() => setNewEventRepeat(freq)}
+                >
+                  <Text
+                    style={[
+                      styles.segmentText,
+                      newEventRepeat === freq && styles.segmentTextActive,
+                    ]}
+                  >
+                    {freq === "none"
+                      ? "None"
+                      : freq.charAt(0).toUpperCase() + freq.slice(1)}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+
+            {newEventRepeat !== "none" && (
+              <>
+                <View style={styles.timeRow}>
+                  <View style={styles.timeInputContainer}>
+                    <Text style={styles.inputLabel}>
+                      Every (
+                      {newEventRepeat === "daily"
+                        ? "days"
+                        : newEventRepeat === "weekly"
+                        ? "weeks"
+                        : "months"}
+                      )
+                    </Text>
+                    <TextInput
+                      style={styles.input}
+                      value={newEventRepeatInterval}
+                      onChangeText={setNewEventRepeatInterval}
+                      placeholder="1"
+                      placeholderTextColor={COLORS.muted}
+                      keyboardType="number-pad"
+                    />
+                  </View>
+                  <View style={styles.timeInputContainer}>
+                    <Text style={styles.inputLabel}>Repeat until</Text>
+                    <TextInput
+                      style={styles.input}
+                      value={newEventRepeatUntil}
+                      onChangeText={setNewEventRepeatUntil}
+                      placeholder="YYYY-MM-DD"
+                      placeholderTextColor={COLORS.muted}
+                      autoCapitalize="none"
+                    />
+                  </View>
+                </View>
+
+                {newEventRepeat === "weekly" && (
+                  <>
+                    <Text style={styles.inputLabel}>On these days</Text>
+                    <View style={styles.weekdayRow}>
+                      {WEEKDAY_LABELS.map((label, index) => (
+                        <Pressable
+                          key={index}
+                          style={[
+                            styles.weekdayChip,
+                            newEventRepeatDays.includes(index) &&
+                              styles.weekdayChipActive,
+                          ]}
+                          onPress={() => toggleRepeatDay(index)}
+                        >
+                          <Text
+                            style={[
+                              styles.weekdayChipText,
+                              newEventRepeatDays.includes(index) &&
+                                styles.weekdayChipTextActive,
+                            ]}
+                          >
+                            {label}
+                          </Text>
+                        </Pressable>
+                      ))}
+                    </View>
+                  </>
+                )}
+              </>
+            )}
+
+            <View style={styles.modalButtonRow}>
+              <Pressable
+                style={styles.cancelButton}
+                onPress={() => setModalVisible(false)}
+                disabled={saving}
+              >
+                <Text style={styles.cancelButtonText}>Cancel</Text>
+              </Pressable>
+
+              <Pressable
+                style={[
+                  styles.saveButton,
+                  !newEventTitle.trim() && styles.saveButtonDisabled,
+                ]}
+                onPress={addEvent}
+                disabled={saving || !newEventTitle.trim()}
+              >
+                {saving ? (
+                  <ActivityIndicator color={COLORS.lavenderText} />
+                ) : (
+                  <Text style={styles.saveButtonText}>Save Event</Text>
+                )}
+              </Pressable>
+            </View>
+          </ScrollView>
+        </KeyboardAvoidingView>
+      </Modal>
+    </SafeAreaView>
   );
 }
 
@@ -1094,398 +1228,253 @@ export default function CalendarScreen() {
 // --------------------------------------------------
 
 const styles = StyleSheet.create({
-container: {
-  flex: 1,
-  backgroundColor: COLORS.background,
-},
+  container: { flex: 1, backgroundColor: COLORS.background },
+  scrollContent: { paddingBottom: 140 },
+  center: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: COLORS.background,
+    padding: 28,
+  },
+  pressed: { opacity: 0.75 },
 
-scrollContent: {
-  paddingBottom: 140,
-},
+  header: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 20,
+    paddingTop: 16,
+    marginBottom: 20,
+  },
+  headerText: { flex: 1, paddingRight: 12 },
+  title: { fontSize: 30, fontWeight: "700", color: COLORS.title },
+  subtitle: { fontSize: 14, color: COLORS.subtitle, marginTop: 4 },
+  addButton: {
+    backgroundColor: COLORS.lavender,
+    minWidth: 118,
+    minHeight: 54,
+    paddingHorizontal: 16,
+    paddingVertical: 9,
+    borderRadius: 15,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  addButtonPlus: { fontSize: 22, lineHeight: 23, color: COLORS.lavenderText },
+  addButtonText: { fontSize: 13, fontWeight: "700", color: COLORS.lavenderText },
 
-center: {
-  flex: 1,
-  alignItems: "center",
-  justifyContent: "center",
-  backgroundColor: COLORS.background,
-  padding: 28,
-},
+  rightNowCard: {
+    backgroundColor: COLORS.card,
+    borderRadius: 16,
+    marginHorizontal: 20,
+    marginBottom: 20,
+    padding: 16,
+  },
+  rightNowTitle: {
+    fontSize: 15,
+    fontWeight: "700",
+    color: COLORS.title,
+    marginBottom: 12,
+  },
+  rightNowRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingVertical: 6,
+  },
+  rightNowLeft: { flexDirection: "row", alignItems: "center" },
+  colorDot: { width: 10, height: 10, borderRadius: 5, marginRight: 8 },
+  rightNowName: { fontSize: 15, fontWeight: "600", color: COLORS.body },
+  awayChip: {
+    backgroundColor: COLORS.badgeBg,
+    borderRadius: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
+  awayChipText: { fontSize: 12, fontWeight: "700", color: COLORS.badgeText },
+  homeChip: {
+    backgroundColor: COLORS.mint,
+    borderRadius: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
+  homeChipText: { fontSize: 12, fontWeight: "700", color: COLORS.mintText },
 
-horizontalPad: {
-  paddingHorizontal: 20,
-},
+  calendarContainer: {
+    marginHorizontal: 20,
+    backgroundColor: COLORS.card,
+    borderRadius: 16,
+    padding: 10,
+    overflow: "hidden",
+  },
 
-pressed: {
-  opacity: 0.75,
-},
+  eventSection: { marginHorizontal: 20, marginTop: 28 },
+  sectionRow: { flexDirection: "row", alignItems: "center", marginBottom: 12 },
+  sectionTitle: { fontSize: 19, fontWeight: "700", color: COLORS.title },
+  badge: {
+    minWidth: 27,
+    height: 27,
+    borderRadius: 14,
+    backgroundColor: COLORS.badgeBg,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 8,
+    marginLeft: 9,
+  },
+  badgeText: { fontSize: 13, fontWeight: "700", color: COLORS.badgeText },
+  jumpTodayButton: {
+    marginLeft: "auto",
+    backgroundColor: COLORS.chip,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  jumpTodayText: { fontSize: 13, fontWeight: "700", color: COLORS.title },
 
-// HEADER — matches Notes
-header: {
-  flexDirection: "row",
-  alignItems: "center",
-  justifyContent: "space-between",
-  paddingHorizontal: 20,
-  paddingTop: 16,
-  marginBottom: 24,
-},
+  eventCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: COLORS.card,
+    borderRadius: 16,
+    marginBottom: 10,
+    paddingHorizontal: 16,
+    paddingVertical: 16,
+  },
+  eventColor: { width: 5, alignSelf: "stretch", borderRadius: 4, marginRight: 12 },
+  eventInfo: { flex: 1 },
+  eventTitle: { fontSize: 16, fontWeight: "700", color: COLORS.title, marginBottom: 4 },
+  eventDetails: { fontSize: 13, lineHeight: 19, color: COLORS.body, marginTop: 2 },
+  eventOwner: { fontSize: 12, color: COLORS.muted, marginTop: 5 },
+  deleteButton: {
+    backgroundColor: COLORS.badgeBg,
+    borderRadius: 13,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    marginLeft: 8,
+  },
+  deleteButtonText: { color: COLORS.badgeText, fontSize: 13, fontWeight: "700" },
 
-headerText: {
-  flex: 1,
-  paddingRight: 12,
-},
+  emptyCard: { backgroundColor: COLORS.card, borderRadius: 16, padding: 20 },
+  emptyCardTitle: { fontSize: 18, fontWeight: "700", color: COLORS.title, marginBottom: 6 },
+  emptyTitle: {
+    fontSize: 21,
+    fontWeight: "700",
+    color: COLORS.title,
+    textAlign: "center",
+    marginBottom: 8,
+  },
+  emptyText: { fontSize: 15, lineHeight: 21, color: COLORS.subtitle, textAlign: "center" },
 
-title: {
-  fontSize: 30,
-  fontWeight: "700",
-  color: COLORS.title,
-},
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(74, 68, 88, 0.35)",
+    justifyContent: "flex-end",
+  },
+  modal: {
+    backgroundColor: COLORS.background,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    maxHeight: "88%",
+  },
+  modalContent: { padding: 24, paddingBottom: 36 },
+  modalTitle: { fontSize: 22, fontWeight: "700", color: COLORS.title, marginBottom: 20 },
 
-subtitle: {
-  fontSize: 14,
-  color: COLORS.subtitle,
-  marginTop: 4,
-},
+  inputLabel: {
+    fontSize: 14,
+    fontWeight: "600",
+    color: COLORS.subtitle,
+    marginBottom: 8,
+    marginLeft: 4,
+  },
+  helperText: {
+    fontSize: 12,
+    color: COLORS.muted,
+    marginTop: -10,
+    marginBottom: 16,
+    marginLeft: 4,
+  },
+  input: {
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    paddingHorizontal: 14,
+    height: 54,
+    fontSize: 16,
+    color: COLORS.title,
+    marginBottom: 16,
+    backgroundColor: COLORS.card,
+  },
+  timeRow: { flexDirection: "row", gap: 12 },
+  timeInputContainer: { flex: 1 },
 
-addButton: {
-  backgroundColor: COLORS.lavender,
-  minWidth: 118,
-  minHeight: 54,
-  paddingHorizontal: 16,
-  paddingVertical: 9,
-  borderRadius: 15,
-  alignItems: "center",
-  justifyContent: "center",
-},
+  segmented: {
+    flexDirection: "row",
+    backgroundColor: COLORS.chip,
+    borderRadius: 13,
+    padding: 4,
+    marginBottom: 16,
+  },
+  segmentedWrap: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    backgroundColor: COLORS.chip,
+    borderRadius: 13,
+    padding: 4,
+    marginBottom: 16,
+    gap: 4,
+  },
+  segmentButton: {
+    flex: 1,
+    paddingVertical: 10,
+    borderRadius: 10,
+    alignItems: "center",
+  },
+  segmentButtonSmall: {
+    flexGrow: 1,
+    paddingVertical: 10,
+    paddingHorizontal: 10,
+    borderRadius: 10,
+    alignItems: "center",
+  },
+  segmentButtonActive: { backgroundColor: COLORS.skyBlue },
+  segmentText: { fontSize: 14, color: COLORS.subtitle, fontWeight: "600" },
+  segmentTextActive: { color: COLORS.skyBlueText, fontWeight: "700" },
 
-addButtonPlus: {
-  fontSize: 22,
-  lineHeight: 23,
-  color: COLORS.lavenderText,
-},
+  weekdayRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    marginBottom: 16,
+  },
+  weekdayChip: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: COLORS.chip,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  weekdayChipActive: { backgroundColor: COLORS.lavender },
+  weekdayChipText: { fontSize: 14, fontWeight: "700", color: COLORS.subtitle },
+  weekdayChipTextActive: { color: COLORS.lavenderText },
 
-addButtonText: {
-  fontSize: 13,
-  fontWeight: "700",
-  color: COLORS.lavenderText,
-},
-
-// GOOGLE / IMPORT
-googleButton: {
-  backgroundColor: COLORS.skyBlue,
-  borderRadius: 15,
-  paddingVertical: 15,
-  paddingHorizontal: 12,
-  alignItems: "center",
-  justifyContent: "center",
-},
-
-googleButtonText: {
-  color: COLORS.skyBlueText,
-  fontSize: 14,
-  fontWeight: "700",
-},
-
-importHint: {
-  fontSize: 13,
-  lineHeight: 20,
-  color: COLORS.muted,
-  marginTop: 10,
-  marginBottom: 22,
-},
-
-// VIEW TOGGLE
-viewToggle: {
-  flexDirection: "row",
-  marginHorizontal: 20,
-  marginBottom: 16,
-  backgroundColor: COLORS.chip,
-  borderRadius: 15,
-  padding: 4,
-},
-
-viewToggleButton: {
-  flex: 1,
-  paddingVertical: 10,
-  borderRadius: 12,
-  alignItems: "center",
-},
-
-viewToggleButtonActive: {
-  backgroundColor: COLORS.skyBlue,
-},
-
-viewToggleText: {
-  fontSize: 14,
-  color: COLORS.subtitle,
-  fontWeight: "600",
-},
-
-viewToggleTextActive: {
-  color: COLORS.skyBlueText,
-  fontWeight: "700",
-},
-
-// CALENDAR CARD
-calendarContainer: {
-  marginHorizontal: 20,
-  backgroundColor: COLORS.card,
-  borderRadius: 16,
-  padding: 10,
-  overflow: "hidden",
-},
-
-weekHeader: {
-  flexDirection: "row",
-  alignItems: "center",
-  justifyContent: "space-between",
-  marginBottom: 12,
-  paddingHorizontal: 4,
-},
-
-weekHeaderText: {
-  flex: 1,
-  textAlign: "center",
-  fontSize: 14,
-  fontWeight: "700",
-  color: COLORS.title,
-  paddingHorizontal: 6,
-},
-
-dayNav: {
-  flexDirection: "row",
-  alignItems: "center",
-  justifyContent: "space-between",
-  marginBottom: 12,
-},
-
-dayNavArrow: {
-  width: 38,
-  height: 38,
-  borderRadius: 12,
-  backgroundColor: COLORS.chip,
-  alignItems: "center",
-  justifyContent: "center",
-},
-
-dayNavArrowText: {
-  fontSize: 26,
-  color: COLORS.title,
-  lineHeight: 30,
-},
-
-dayNavLabel: {
-  fontSize: 16,
-  fontWeight: "700",
-  color: COLORS.title,
-},
-
-// EVENTS
-eventSection: {
-  marginHorizontal: 20,
-  marginTop: 28,
-},
-
-sectionRow: {
-  flexDirection: "row",
-  alignItems: "center",
-  marginBottom: 12,
-},
-
-sectionTitle: {
-  fontSize: 19,
-  fontWeight: "700",
-  color: COLORS.title,
-},
-
-badge: {
-  minWidth: 27,
-  height: 27,
-  borderRadius: 14,
-  backgroundColor: COLORS.badgeBg,
-  alignItems: "center",
-  justifyContent: "center",
-  paddingHorizontal: 8,
-  marginLeft: 9,
-},
-
-badgeText: {
-  fontSize: 13,
-  fontWeight: "700",
-  color: COLORS.badgeText,
-},
-
-eventCard: {
-  flexDirection: "row",
-  alignItems: "center",
-  backgroundColor: COLORS.card,
-  borderRadius: 16,
-  marginBottom: 10,
-  paddingHorizontal: 16,
-  paddingVertical: 16,
-},
-
-eventColor: {
-  width: 5,
-  alignSelf: "stretch",
-  borderRadius: 4,
-  marginRight: 12,
-},
-
-eventInfo: {
-  flex: 1,
-},
-
-eventTitle: {
-  fontSize: 16,
-  fontWeight: "700",
-  color: COLORS.title,
-  marginBottom: 4,
-},
-
-eventDetails: {
-  fontSize: 13,
-  lineHeight: 19,
-  color: COLORS.body,
-  marginTop: 2,
-},
-
-eventOwner: {
-  fontSize: 12,
-  color: COLORS.muted,
-  marginTop: 5,
-},
-
-deleteButton: {
-  backgroundColor: COLORS.badgeBg,
-  borderRadius: 13,
-  paddingHorizontal: 12,
-  paddingVertical: 9,
-  marginLeft: 8,
-},
-
-deleteButtonText: {
-  color: COLORS.badgeText,
-  fontSize: 13,
-  fontWeight: "700",
-},
-
-// EMPTY STATES
-emptyCard: {
-  backgroundColor: COLORS.card,
-  borderRadius: 16,
-  padding: 20,
-},
-
-emptyCardTitle: {
-  fontSize: 18,
-  fontWeight: "700",
-  color: COLORS.title,
-  marginBottom: 6,
-},
-
-emptyTitle: {
-  fontSize: 21,
-  fontWeight: "700",
-  color: COLORS.title,
-  textAlign: "center",
-  marginBottom: 8,
-},
-
-emptyText: {
-  fontSize: 15,
-  lineHeight: 21,
-  color: COLORS.subtitle,
-  textAlign: "center",
-},
-
-// MODAL
-modalOverlay: {
-  flex: 1,
-  backgroundColor: "rgba(74, 68, 88, 0.35)",
-  justifyContent: "flex-end",
-},
-
-modal: {
-  backgroundColor: COLORS.background,
-  borderTopLeftRadius: 24,
-  borderTopRightRadius: 24,
-  padding: 24,
-  paddingBottom: 36,
-},
-
-modalTitle: {
-  fontSize: 22,
-  fontWeight: "700",
-  color: COLORS.title,
-  marginBottom: 20,
-},
-
-inputLabel: {
-  fontSize: 14,
-  fontWeight: "600",
-  color: COLORS.subtitle,
-  marginBottom: 8,
-  marginLeft: 4,
-},
-
-input: {
-  borderRadius: 12,
-  borderWidth: 1,
-  borderColor: COLORS.border,
-  paddingHorizontal: 14,
-  height: 54,
-  fontSize: 16,
-  color: COLORS.title,
-  marginBottom: 16,
-  backgroundColor: COLORS.card,
-},
-
-timeRow: {
-  flexDirection: "row",
-  gap: 12,
-},
-
-timeInputContainer: {
-  flex: 1,
-},
-
-modalButtonRow: {
-  flexDirection: "row",
-  gap: 12,
-  marginTop: 6,
-},
-
-cancelButton: {
-  flex: 1,
-  backgroundColor: COLORS.chip,
-  borderRadius: 13,
-  height: 52,
-  alignItems: "center",
-  justifyContent: "center",
-},
-
-cancelButtonText: {
-  color: COLORS.subtitle,
-  fontSize: 15,
-  fontWeight: "700",
-},
-
-saveButton: {
-  flex: 1,
-  backgroundColor: COLORS.lavender,
-  borderRadius: 13,
-  height: 52,
-  alignItems: "center",
-  justifyContent: "center",
-},
-
-saveButtonDisabled: {
-  opacity: 0.5,
-},
-
-saveButtonText: {
-  color: COLORS.lavenderText,
-  fontSize: 15,
-  fontWeight: "700",
-}
+  modalButtonRow: { flexDirection: "row", gap: 12, marginTop: 6 },
+  cancelButton: {
+    flex: 1,
+    backgroundColor: COLORS.chip,
+    borderRadius: 13,
+    height: 52,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  cancelButtonText: { color: COLORS.subtitle, fontSize: 15, fontWeight: "700" },
+  saveButton: {
+    flex: 1,
+    backgroundColor: COLORS.lavender,
+    borderRadius: 13,
+    height: 52,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  saveButtonDisabled: { opacity: 0.5 },
+  saveButtonText: { color: COLORS.lavenderText, fontSize: 15, fontWeight: "700" },
 });
