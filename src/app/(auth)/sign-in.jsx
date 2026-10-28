@@ -3,7 +3,10 @@ import { signInWithEmailAndPassword } from "firebase/auth";
 import { useState } from "react";
 import {
   ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -48,11 +51,7 @@ export default function SignIn() {
     try {
       setLoading(true);
 
-      await signInWithEmailAndPassword(
-        auth,
-        email.trim(),
-        password
-      );
+      await signInWithEmailAndPassword(auth, email.trim(), password);
 
       // Login successful → go directly to Home
       router.replace("/");
@@ -68,109 +67,121 @@ export default function SignIn() {
   };
 
   return (
-    <View style={styles.container}>
-      <View style={styles.header}>
-        <View style={styles.logoCircle}>
-          <Text style={styles.logoText}>⌂</Text>
+    <KeyboardAvoidingView
+      style={styles.flex}
+      behavior={Platform.OS === "ios" ? "padding" : "height"}
+    >
+      <ScrollView
+        style={styles.flex}
+        contentContainerStyle={styles.container}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+      >
+        <View style={styles.header}>
+          <View style={styles.logoCircle}>
+            <Text style={styles.logoText}>⌂</Text>
+          </View>
+
+          <Text style={styles.eyebrow}>WELCOME TO HOMEBASE</Text>
+
+          <Text style={styles.title}>Welcome Back</Text>
+
+          <Text style={styles.subtitle}>
+            Your home, your people, all in one place.
+          </Text>
         </View>
 
-        <Text style={styles.eyebrow}>WELCOME TO HOMEBASE</Text>
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>Sign in to your account</Text>
 
-        <Text style={styles.title}>Welcome Back</Text>
+          <Text style={styles.label}>Email address</Text>
 
-        <Text style={styles.subtitle}>
-          Your home, your people, all in one place.
+          <TextInput
+            style={styles.input}
+            placeholder="you@example.com"
+            placeholderTextColor={COLORS.muted}
+            value={email}
+            onChangeText={setEmail}
+            autoCapitalize="none"
+            autoCorrect={false}
+            keyboardType="email-address"
+            textContentType="emailAddress"
+            autoComplete="email"
+            editable={!loading}
+            selectionColor={COLORS.accent}
+          />
+
+          <Text style={styles.label}>Password</Text>
+
+          <TextInput
+            style={styles.input}
+            placeholder="Enter your password"
+            placeholderTextColor={COLORS.muted}
+            value={password}
+            onChangeText={setPassword}
+            secureTextEntry
+            textContentType="password"
+            autoComplete="current-password"
+            editable={!loading}
+            selectionColor={COLORS.accent}
+            onSubmitEditing={handleSignIn}
+            returnKeyType="go"
+          />
+
+          {error ? (
+            <View style={styles.errorBox}>
+              <Text style={styles.error}>{error}</Text>
+            </View>
+          ) : null}
+
+          <Pressable
+            style={({ pressed }) => [
+              styles.button,
+              pressed && styles.pressed,
+              loading && styles.disabledButton,
+            ]}
+            onPress={handleSignIn}
+            disabled={loading}
+          >
+            {loading ? (
+              <ActivityIndicator color={COLORS.lavenderText} />
+            ) : (
+              <Text style={styles.buttonText}>Sign In</Text>
+            )}
+          </Pressable>
+        </View>
+
+        <View style={styles.signupContainer}>
+          <Text style={styles.signupPrompt}>New to HomeBase?</Text>
+
+          <Pressable
+            onPress={() => router.push("/sign-up")}
+            disabled={loading}
+            style={({ pressed }) => pressed && styles.pressed}
+          >
+            <Text style={styles.link}>Create an account</Text>
+          </Pressable>
+        </View>
+
+        <Text style={styles.footer}>
+          A little space to make home feel like yours.
         </Text>
-      </View>
-
-      <View style={styles.card}>
-        <Text style={styles.cardTitle}>Sign in to your account</Text>
-
-        <Text style={styles.label}>Email address</Text>
-
-        <TextInput
-          style={styles.input}
-          placeholder="you@example.com"
-          placeholderTextColor={COLORS.muted}
-          value={email}
-          onChangeText={setEmail}
-          autoCapitalize="none"
-          autoCorrect={false}
-          keyboardType="email-address"
-          textContentType="emailAddress"
-          autoComplete="email"
-          editable={!loading}
-          selectionColor={COLORS.accent}
-        />
-
-        <Text style={styles.label}>Password</Text>
-
-        <TextInput
-          style={styles.input}
-          placeholder="Enter your password"
-          placeholderTextColor={COLORS.muted}
-          value={password}
-          onChangeText={setPassword}
-          secureTextEntry
-          textContentType="password"
-          autoComplete="current-password"
-          editable={!loading}
-          selectionColor={COLORS.accent}
-          onSubmitEditing={handleSignIn}
-          returnKeyType="go"
-        />
-
-        {error ? (
-          <View style={styles.errorBox}>
-            <Text style={styles.error}>{error}</Text>
-          </View>
-        ) : null}
-
-        <Pressable
-          style={({ pressed }) => [
-            styles.button,
-            pressed && styles.pressed,
-            loading && styles.disabledButton,
-          ]}
-          onPress={handleSignIn}
-          disabled={loading}
-        >
-          {loading ? (
-            <ActivityIndicator color={COLORS.lavenderText} />
-          ) : (
-            <Text style={styles.buttonText}>Sign In</Text>
-          )}
-        </Pressable>
-      </View>
-
-      <View style={styles.signupContainer}>
-        <Text style={styles.signupPrompt}>
-          New to HomeBase?
-        </Text>
-
-        <Pressable
-          onPress={() => router.push("/sign-up")}
-          disabled={loading}
-          style={({ pressed }) => pressed && styles.pressed}
-        >
-          <Text style={styles.link}>Create an account</Text>
-        </Pressable>
-      </View>
-
-      <Text style={styles.footer}>
-        A little space to make home feel like yours.
-      </Text>
-    </View>
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
+  flex: {
     flex: 1,
+    backgroundColor: COLORS.background,
+  },
+
+  container: {
+    flexGrow: 1,
     justifyContent: "center",
     paddingHorizontal: 24,
     paddingVertical: 32,
-    backgroundColor: COLORS.background,
   },
 
   header: {

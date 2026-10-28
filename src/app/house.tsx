@@ -11,7 +11,10 @@ import { useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  KeyboardAvoidingView,
+  Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -251,133 +254,147 @@ export default function HouseScreen() {
   };
 
   return (
-    <View style={styles.container}>
-      <View style={styles.header}>
-        <Text style={styles.eyebrow}>HOMEBASE</Text>
+    <KeyboardAvoidingView
+      style={styles.flex}
+      behavior={Platform.OS === "ios" ? "padding" : "height"}
+    >
+      <ScrollView
+        style={styles.flex}
+        contentContainerStyle={styles.container}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+      >
+        <View style={styles.header}>
+          <Text style={styles.eyebrow}>HOMEBASE</Text>
 
-        <Text style={styles.title}>Your House</Text>
+          <Text style={styles.title}>Your House</Text>
 
-        <Text style={styles.subtitle}>
-          Create a house or join one with an invite code.
+          <Text style={styles.subtitle}>
+            Create a house or join one with an invite code.
+          </Text>
+        </View>
+
+        <View style={styles.card}>
+          <View style={styles.cardHeading}>
+            <View style={styles.createIcon}>
+              <Text style={styles.iconText}>⌂</Text>
+            </View>
+
+            <View style={styles.cardHeadingText}>
+              <Text style={styles.cardTitle}>Create a House</Text>
+              <Text style={styles.cardDescription}>
+                Start your shared home space.
+              </Text>
+            </View>
+          </View>
+
+          <Text style={styles.label}>House name</Text>
+
+          <TextInput
+            value={houseName}
+            onChangeText={setHouseName}
+            placeholder="e.g. HomeBase"
+            placeholderTextColor={COLORS.muted}
+            style={styles.input}
+            selectionColor={COLORS.accent}
+            editable={!loading}
+            returnKeyType="done"
+            onSubmitEditing={createHouse}
+          />
+
+          <Pressable
+            style={({ pressed }) => [
+              styles.button,
+              styles.createButton,
+              pressed && styles.pressed,
+              loading && styles.disabledButton,
+            ]}
+            onPress={createHouse}
+            disabled={loading}
+          >
+            {loading ? (
+              <ActivityIndicator color={COLORS.lavenderText} />
+            ) : (
+              <Text style={styles.buttonText}>Create House</Text>
+            )}
+          </Pressable>
+        </View>
+
+        <View style={styles.divider}>
+          <View style={styles.line} />
+          <View style={styles.orPill}>
+            <Text style={styles.or}>OR</Text>
+          </View>
+          <View style={styles.line} />
+        </View>
+
+        <View style={styles.card}>
+          <View style={styles.cardHeading}>
+            <View style={styles.joinIcon}>
+              <Text style={styles.iconText}>↗</Text>
+            </View>
+
+            <View style={styles.cardHeadingText}>
+              <Text style={styles.cardTitle}>Join a House</Text>
+              <Text style={styles.cardDescription}>
+                Already have an invite code?
+              </Text>
+            </View>
+          </View>
+
+          <Text style={styles.label}>Invite code</Text>
+
+          <TextInput
+            value={inviteCode}
+            onChangeText={setInviteCode}
+            placeholder="Enter 6-character code"
+            placeholderTextColor={COLORS.muted}
+            autoCapitalize="characters"
+            autoCorrect={false}
+            maxLength={6}
+            style={[styles.input, styles.inviteInput]}
+            selectionColor={COLORS.accent}
+            editable={!loading}
+            returnKeyType="done"
+            onSubmitEditing={joinHouse}
+          />
+
+          <Pressable
+            style={({ pressed }) => [
+              styles.button,
+              styles.joinButton,
+              pressed && styles.pressed,
+              loading && styles.disabledButton,
+            ]}
+            onPress={joinHouse}
+            disabled={loading}
+          >
+            {loading ? (
+              <ActivityIndicator color={COLORS.skyBlueText} />
+            ) : (
+              <Text style={styles.buttonText}>Join House</Text>
+            )}
+          </Pressable>
+        </View>
+
+        <Text style={styles.footer}>
+          A little space to make home feel like yours.
         </Text>
-      </View>
-
-      <View style={styles.card}>
-        <View style={styles.cardHeading}>
-          <View style={styles.createIcon}>
-            <Text style={styles.iconText}>⌂</Text>
-          </View>
-
-          <View style={styles.cardHeadingText}>
-            <Text style={styles.cardTitle}>Create a House</Text>
-            <Text style={styles.cardDescription}>
-              Start your shared home space.
-            </Text>
-          </View>
-        </View>
-
-        <Text style={styles.label}>House name</Text>
-
-        <TextInput
-          value={houseName}
-          onChangeText={setHouseName}
-          placeholder="e.g. HomeBase"
-          placeholderTextColor={COLORS.muted}
-          style={styles.input}
-          selectionColor={COLORS.accent}
-          returnKeyType="done"
-        />
-
-        <Pressable
-          style={({ pressed }) => [
-            styles.button,
-            styles.createButton,
-            pressed && styles.pressed,
-            loading && styles.disabledButton,
-          ]}
-          onPress={createHouse}
-          disabled={loading}
-        >
-          {loading ? (
-            <ActivityIndicator color={COLORS.lavenderText} />
-          ) : (
-            <Text style={styles.buttonText}>
-              Create House
-            </Text>
-          )}
-        </Pressable>
-      </View>
-
-      <View style={styles.divider}>
-        <View style={styles.line} />
-        <View style={styles.orPill}>
-          <Text style={styles.or}>OR</Text>
-        </View>
-        <View style={styles.line} />
-      </View>
-
-      <View style={styles.card}>
-        <View style={styles.cardHeading}>
-          <View style={styles.joinIcon}>
-            <Text style={styles.iconText}>↗</Text>
-          </View>
-
-          <View style={styles.cardHeadingText}>
-            <Text style={styles.cardTitle}>Join a House</Text>
-            <Text style={styles.cardDescription}>
-              Already have an invite code?
-            </Text>
-          </View>
-        </View>
-
-        <Text style={styles.label}>Invite code</Text>
-
-        <TextInput
-          value={inviteCode}
-          onChangeText={setInviteCode}
-          placeholder="Enter 6-character code"
-          placeholderTextColor={COLORS.muted}
-          autoCapitalize="characters"
-          autoCorrect={false}
-          maxLength={6}
-          style={[styles.input, styles.inviteInput]}
-          selectionColor={COLORS.accent}
-          returnKeyType="done"
-        />
-
-        <Pressable
-          style={({ pressed }) => [
-            styles.button,
-            styles.joinButton,
-            pressed && styles.pressed,
-            loading && styles.disabledButton,
-          ]}
-          onPress={joinHouse}
-          disabled={loading}
-        >
-          {loading ? (
-            <ActivityIndicator color={COLORS.skyBlueText} />
-          ) : (
-            <Text style={styles.buttonText}>
-              Join House
-            </Text>
-          )}
-        </Pressable>
-      </View>
-
-      <Text style={styles.footer}>
-        A little space to make home feel like yours.
-      </Text>
-    </View>
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
+  flex: {
     flex: 1,
     backgroundColor: COLORS.background,
-    paddingHorizontal: 24,
+  },
+
+  container: {
+    flexGrow: 1,
     justifyContent: "center",
+    paddingHorizontal: 24,
     paddingTop: 24,
     paddingBottom: 24,
   },

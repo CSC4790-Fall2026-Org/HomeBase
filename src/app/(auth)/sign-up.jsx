@@ -4,7 +4,7 @@ import {
   updateProfile,
 } from "firebase/auth";
 import { doc, setDoc } from "firebase/firestore";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -40,6 +40,10 @@ export default function SignUp() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+
+  const lastNameRef = useRef(null);
+  const emailRef = useRef(null);
+  const passwordRef = useRef(null);
 
   const handleSignUp = async () => {
     setError("");
@@ -98,135 +102,136 @@ export default function SignUp() {
   return (
     <KeyboardAvoidingView
       style={styles.keyboardView}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
+      behavior={Platform.OS === "ios" ? "padding" : "height"}
     >
       <ScrollView
-        contentContainerStyle={styles.scrollContent}
+        style={styles.keyboardView}
+        contentContainerStyle={styles.container}
         keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
       >
-        <View style={styles.container}>
-          {/* Header and matching Sign In logo */}
-          <View style={styles.header}>
-            <View style={styles.logoCircle}>
-              <Text style={styles.logoText}>⌂</Text>
-            </View>
-
-            <Text style={styles.eyebrow}>
-              WELCOME TO HOMEBASE
-            </Text>
-
-            <Text style={styles.title}>Create Account</Text>
-
-            <Text style={styles.subtitle}>
-              Let's make HomeBase feel like home.
-            </Text>
+        {/* Header and matching Sign In logo */}
+        <View style={styles.header}>
+          <View style={styles.logoCircle}>
+            <Text style={styles.logoText}>⌂</Text>
           </View>
 
-          {/* Sign Up form */}
-          <View style={styles.card}>
-            <Text style={styles.cardTitle}>
-              A little about you
-            </Text>
+          <Text style={styles.eyebrow}>WELCOME TO HOMEBASE</Text>
 
-            <Text style={styles.helperText}>
-              Create an account to get started with your household.
-            </Text>
+          <Text style={styles.title}>Create Account</Text>
 
-            <Text style={styles.label}>First name</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="Your first name"
-              placeholderTextColor={COLORS.muted}
-              value={firstName}
-              onChangeText={setFirstName}
-              autoCapitalize="words"
-              autoComplete="given-name"
-              returnKeyType="next"
-            />
+          <Text style={styles.subtitle}>
+            Let's make HomeBase feel like home.
+          </Text>
+        </View>
 
-            <Text style={styles.label}>Last name</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="Your last name"
-              placeholderTextColor={COLORS.muted}
-              value={lastName}
-              onChangeText={setLastName}
-              autoCapitalize="words"
-              autoComplete="family-name"
-              returnKeyType="next"
-            />
+        {/* Sign Up form */}
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>A little about you</Text>
 
-            <Text style={styles.label}>Email address</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="you@example.com"
-              placeholderTextColor={COLORS.muted}
-              value={email}
-              onChangeText={setEmail}
-              autoCapitalize="none"
-              autoCorrect={false}
-              keyboardType="email-address"
-              autoComplete="email"
-              returnKeyType="next"
-            />
+          <Text style={styles.helperText}>
+            Create an account to get started with your household.
+          </Text>
 
-            <Text style={styles.label}>Password</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="At least 6 characters"
-              placeholderTextColor={COLORS.muted}
-              value={password}
-              onChangeText={setPassword}
-              secureTextEntry
-              autoComplete="new-password"
-              returnKeyType="done"
-              onSubmitEditing={handleSignUp}
-            />
+          <Text style={styles.label}>First name</Text>
+          <TextInput
+            style={styles.input}
+            placeholder="Your first name"
+            placeholderTextColor={COLORS.muted}
+            value={firstName}
+            onChangeText={setFirstName}
+            autoCapitalize="words"
+            autoComplete="given-name"
+            editable={!loading}
+            returnKeyType="next"
+            onSubmitEditing={() => lastNameRef.current?.focus()}
+            submitBehavior="submit"
+          />
 
-            {error ? (
-              <View style={styles.errorBox}>
-                <Text style={styles.error}>{error}</Text>
+          <Text style={styles.label}>Last name</Text>
+          <TextInput
+            ref={lastNameRef}
+            style={styles.input}
+            placeholder="Your last name"
+            placeholderTextColor={COLORS.muted}
+            value={lastName}
+            onChangeText={setLastName}
+            autoCapitalize="words"
+            autoComplete="family-name"
+            editable={!loading}
+            returnKeyType="next"
+            onSubmitEditing={() => emailRef.current?.focus()}
+            submitBehavior="submit"
+          />
+
+          <Text style={styles.label}>Email address</Text>
+          <TextInput
+            ref={emailRef}
+            style={styles.input}
+            placeholder="you@example.com"
+            placeholderTextColor={COLORS.muted}
+            value={email}
+            onChangeText={setEmail}
+            autoCapitalize="none"
+            autoCorrect={false}
+            keyboardType="email-address"
+            autoComplete="email"
+            editable={!loading}
+            returnKeyType="next"
+            onSubmitEditing={() => passwordRef.current?.focus()}
+            submitBehavior="submit"
+          />
+
+          <Text style={styles.label}>Password</Text>
+          <TextInput
+            ref={passwordRef}
+            style={styles.input}
+            placeholder="At least 6 characters"
+            placeholderTextColor={COLORS.muted}
+            value={password}
+            onChangeText={setPassword}
+            secureTextEntry
+            autoComplete="new-password"
+            editable={!loading}
+            returnKeyType="done"
+            onSubmitEditing={handleSignUp}
+          />
+
+          {error ? (
+            <View style={styles.errorBox}>
+              <Text style={styles.error}>{error}</Text>
+            </View>
+          ) : null}
+
+          <Pressable
+            style={({ pressed }) => [
+              styles.button,
+              pressed && !loading && styles.buttonPressed,
+              loading && styles.buttonDisabled,
+            ]}
+            onPress={handleSignUp}
+            disabled={loading}
+          >
+            {loading ? (
+              <View style={styles.loadingContent}>
+                <ActivityIndicator size="small" color={COLORS.title} />
+                <Text style={styles.buttonText}>Creating account...</Text>
               </View>
-            ) : null}
+            ) : (
+              <Text style={styles.buttonText}>Create my account</Text>
+            )}
+          </Pressable>
+
+          <View style={styles.signInRow}>
+            <Text style={styles.signInText}>Already have an account?</Text>
 
             <Pressable
-              style={({ pressed }) => [
-                styles.button,
-                pressed && !loading && styles.buttonPressed,
-                loading && styles.buttonDisabled,
-              ]}
-              onPress={handleSignUp}
+              onPress={() => router.push("/sign-in")}
               disabled={loading}
+              hitSlop={8}
             >
-              {loading ? (
-                <View style={styles.loadingContent}>
-                  <ActivityIndicator
-                    size="small"
-                    color={COLORS.title}
-                  />
-                  <Text style={styles.buttonText}>
-                    Creating account...
-                  </Text>
-                </View>
-              ) : (
-                <Text style={styles.buttonText}>
-                  Create my account
-                </Text>
-              )}
+              <Text style={styles.link}>Sign in</Text>
             </Pressable>
-
-            <View style={styles.signInRow}>
-              <Text style={styles.signInText}>
-                Already have an account?
-              </Text>
-
-              <Pressable
-                onPress={() => router.push("/sign-in")}
-                hitSlop={8}
-              >
-                <Text style={styles.link}>Sign in</Text>
-              </Pressable>
-            </View>
           </View>
         </View>
       </ScrollView>
@@ -238,11 +243,6 @@ const styles = StyleSheet.create({
   keyboardView: {
     flex: 1,
     backgroundColor: COLORS.background,
-  },
-
-  scrollContent: {
-    flexGrow: 1,
-    justifyContent: "center",
   },
 
   container: {
@@ -406,13 +406,5 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: "700",
     textDecorationLine: "underline",
-  },
-
-  footer: {
-    textAlign: "center",
-    color: COLORS.muted,
-    fontSize: 12,
-    lineHeight: 18,
-    marginTop: 24,
   },
 });
