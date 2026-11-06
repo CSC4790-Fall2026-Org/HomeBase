@@ -44,8 +44,7 @@ import { db } from "@/services/firebase";
 // --------------------------------------------------
 
 const FEED_BASE_URL =
-  "https://us-central1-YOUR_PROJECT_ID.cloudfunctions.net/calendarFeed";
-
+  "https://us-central1-homebase-a1b2c.cloudfunctions.net/calendarFeed";
 // --------------------------------------------------
 // TYPES
 // --------------------------------------------------
