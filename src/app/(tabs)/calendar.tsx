@@ -1574,17 +1574,6 @@ export default function CalendarScreen() {
                   </Text>
                 </View>
 
-                {Platform.OS === "ios" && (
-                  <Pressable
-                    style={[styles.saveButton, styles.feedAction]}
-                    onPress={() => Linking.openURL(feedWebcalUrl)}
-                  >
-                    <Text style={styles.saveButtonText}>
-                      Add to Apple Calendar
-                    </Text>
-                  </Pressable>
-                )}
-
                 <Pressable
                   style={[styles.saveButton, styles.feedAction]}
                   onPress={() =>
@@ -1609,7 +1598,7 @@ export default function CalendarScreen() {
                   Google only lets you add by link on the website
                   (calendar.google.com → Other calendars → + → From URL).
                   Google refreshes these every several hours, so new events can
-                  take a while to show up there. Apple is faster.
+                  take a while to show up there.
                 </Text>
 
                 <Pressable onPress={regenerateFeedToken} disabled={feedBusy}>
